@@ -2,7 +2,7 @@
 import { themeConfig } from '@/config'
 import IndexLayout from '@/layouts/IndexLayout.astro'
 import { getSortedFilteredPosts } from '@/utils/draft'
-import PostList from '@/components/widgets/PostList.astro'
+import LogIndex from '@/components/widgets/LogIndex.astro'
 
 const posts = await getSortedFilteredPosts()
 const workPosts = posts.filter((post) => post.data.logType === 'work')
@@ -16,7 +16,7 @@ const workPosts = posts.filter((post) => post.data.logType === 'work')
     <h1 class="page-heading">
       work <span class="count">{workPosts.length}</span>
     </h1>
-    <PostList posts={workPosts} meta="day" groupByMonth stagger />
+    <LogIndex posts={workPosts} />
   </main>
 </IndexLayout>
 
@@ -26,7 +26,7 @@ const workPosts = posts.filter((post) => post.data.logType === 'work')
     display: flex;
     align-items: baseline;
     gap: 0.6rem;
-    font-size: 1.5rem;
+    font-size: var(--font-size-xl);
     font-weight: var(--font-weight-bold);
     letter-spacing: -0.01em;
     color: var(--text-primary);

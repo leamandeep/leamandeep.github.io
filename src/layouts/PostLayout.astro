@@ -20,7 +20,16 @@ import BaseLayout from '@/layouts/BaseLayout.astro'
 import { themeConfig } from '@/config'
 import { blogPostingJsonLd, breadcrumbJsonLd, tagSlug } from '@/utils/seo'
 
-const { title, publishDate, updatedDate, readingTime, description ,tags,  toc = [], contentFeatures = {} } = Astro.props as PostLayoutProps
+const {
+  title,
+  publishDate,
+  updatedDate,
+  readingTime,
+  description,
+  tags,
+  toc = [],
+  contentFeatures = {}
+} = Astro.props as PostLayoutProps
 
 const postSlug = Astro.url.pathname.split('/').filter(Boolean).pop() || ''
 const ogImage = `/open-graph/${postSlug}.png`
@@ -83,14 +92,15 @@ const shouldRenderLinkCard = themeConfig.post.linkCard && contentFeatures.hasLin
         </article>
       </div>
 
-      
-        <div class="prose tags-container">
-    {tags.map((tag)=>(
-  <a class="tag" href={`/tags/${tagSlug(tag)}/`}>#{tag}</a>
-  
-))}
-</div>
-  
+      <div class="prose tags-container">
+        {
+          tags.map((tag) => (
+            <a class="tag" href={`/tags/${tagSlug(tag)}/`}>
+              #{tag}
+            </a>
+          ))
+        }
+      </div>
     </main>
     {shouldRenderImageOptimizer && <ImageOptimizer />}
     {contentFeatures.hasFootnotes && <FootnoteScroll />}
@@ -102,8 +112,6 @@ const shouldRenderLinkCard = themeConfig.post.linkCard && contentFeatures.hasLin
     {shouldRenderLinkCard && <LinkCard />}
     {themeConfig.general.footer && <Footer />}
   </div>
-
-  
 </BaseLayout>
 
 <style>

@@ -1,0 +1,206 @@
+---
+/**
+ * Scroll-stepped diagram frame.
+ *
+ * Slotted artwork tags its parts with data-layer="1..n"; each layer appears as
+ * the caption with the same index scrolls through the middle of the viewport.
+ * Without JS the artwork renders complete, so the post stays readable.
+ *
+ * See src/styles/diagram.css for the layer behaviour.
+ */
+import '@/styles/diagram.css'
+
+export type DiagramStep = {
+  heading: string
+  body: string
+}
+
+type Props = {
+  /** Accessible name for the whole figure. */
+  label: string
+  steps: DiagramStep[]
+  class?: string
+}
+
+const { label, steps, class: className = '' } = Astro.props
+---
+
+<figure class={`diagram ${className}`.trim()} data-diagram aria-label={label}>
+  <div class="stage">
+    <div class="canvas">
+      <slot />
+    </div>
+    <div class="track" aria-hidden="true">
+      <span class="thumb" data-progress></span>
+    </div>
+  </div>
+  <ol class="steps">
+    {
+      steps.map((step, index) => (
+        <li class="step" data-step-item={index + 1}>
+          <span class="index">{String(index + 1).padStart(2, '0')}</span>
+          <div class="copy">
+            <p class="heading">{step.heading}</p>
+            <p class="body">{step.body}</p>
+          </div>
+        </li>
+      ))
+    }
+  </ol>
+</figure>
+
+<script is:inline>
+  function setupDiagrams() {
+    const figures = document.querySelectorAll('[data-diagram]:not([data-ready])')
+
+    figures.forEach((figure) => {
+      figure.setAttribute('data-ready', '')
+
+      const steps = Array.from(figure.querySelectorAll('[data-step-item]'))
+      const layers = Array.from(figure.querySelectorAll('[data-layer]'))
+      const thumb = figure.querySelector('[data-progress]')
+      if (!steps.length || !layers.length || !('IntersectionObserver' in window)) return
+
+      figure.setAttribute('data-animated', '')
+      thumb.style.width = `${100 / steps.length}%`
+
+      let current = 0
+      function show(step) {
+        if (step === current) return
+        current = step
+        layers.forEach((layer) => {
+          const at = Number(layer.dataset.layer)
+          layer.toggleAttribute('data-on', at <= step)
+          layer.toggleAttribute('data-focus', at === step)
+        })
+        steps.forEach((item, index) => item.toggleAttribute('data-active', index + 1 === step))
+        thumb.style.transform = `translateX(${(step - 1) * 100}%)`
+      }
+
+      const observer = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) show(Number(entry.target.dataset.stepItem))
+          })
+        },
+        { rootMargin: '-45% 0px -45% 0px' }
+      )
+
+      steps.forEach((item) => observer.observe(item))
+      show(1)
+    })
+  }
+
+  setupDiagrams()
+  document.addEventListener('astro:page-load', setupDiagrams)
+</script>
+
+<style>
+  .diagram {
+    margin: 3em 0 0;
+    /* .prose figure centres its caption; the steps are left-aligned instead. */
+    text-align: start;
+  }
+
+  /* The artwork holds its place while the captions scroll past it. */
+  .stage {
+    position: sticky;
+    top: 1.25rem;
+    z-index: 1;
+    padding: 1.1rem 1.1rem 0.65rem;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
+    backdrop-filter: blur(10px);
+  }
+
+  /* Wide artwork stays legible on phones instead of scaling to nothing. */
+  .canvas {
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+
+  .canvas :global(svg) {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .track {
+    position: relative;
+    height: 1.5px;
+    margin-top: 0.9rem;
+    border-radius: 999px;
+    background: var(--border);
+    overflow: hidden;
+  }
+
+  .thumb {
+    position: absolute;
+    inset-block: 0;
+    left: 0;
+    border-radius: 999px;
+    background: var(--text-primary);
+    transition: transform 0.45s cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+
+  .steps {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .step {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    min-height: 46vh;
+    padding: 1.5rem 0;
+  }
+
+  .index {
+    flex-shrink: 0;
+    font-family: var(--mono);
+    font-size: var(--font-size-s);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: var(--spacing-s);
+    color: var(--text-tertiary);
+    transition: color 0.3s ease;
+  }
+
+  .heading {
+    margin: 0 0 0.35rem;
+    font-size: var(--font-size-m);
+    font-weight: var(--font-weight-bold);
+    color: var(--text-secondary);
+    transition: color 0.3s ease;
+  }
+
+  .body {
+    margin: 0;
+    font-size: var(--font-size-m);
+    line-height: 1.6;
+    color: var(--text-tertiary);
+    transition: color 0.3s ease;
+  }
+
+  .step[data-active] .index,
+  .step[data-active] .heading {
+    color: var(--text-primary);
+  }
+
+  .step[data-active] .body {
+    color: var(--text-secondary);
+  }
+
+  @media (max-width: 640px) {
+    .canvas :global(svg) {
+      min-width: 40rem;
+    }
+
+    .step {
+      min-height: 38vh;
+      padding: 1.25rem 0;
+    }
+  }
+</style>

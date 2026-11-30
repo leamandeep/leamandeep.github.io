@@ -2,7 +2,7 @@
 title: 'Prithvi-EO 2.0 : A versatile Multi Temporal Earth Geospatial Foundation model'
 description: >-
   Prithvi EO 2.0 designed to solve various EO tasks like crop mapping, Burn scar
-  detection, Landslide detection etc. 
+  detection, Landslide detection etc.
 draft: false
 logType: reading
 tags:
@@ -12,9 +12,12 @@ tags:
   - Prithvi EO 2.0
 publishDate: 2026-08-13
 ---
+
+import TemporalEncodingGrid from '@/components/diagrams/TemporalEncodingGrid.astro'
+
 # Introduction
 
-*In* this blog, I will discuss the research paper **Prithvi-EO 2.0: A Versatile Multi-Temporal Earth Geospatial Foundation Model**. In recent years, a lot of geospatial foundation models have been introduced in EO, claiming to solve various EO problems. A foundation model is a general-purpose model that is trained on massive datasets and can be fine-tuned for many downstream tasks.
+_In_ this blog, I will discuss the research paper **Prithvi-EO 2.0: A Versatile Multi-Temporal Earth Geospatial Foundation Model**. In recent years, a lot of geospatial foundation models have been introduced in EO, claiming to solve various EO problems. A foundation model is a general-purpose model that is trained on massive datasets and can be fine-tuned for many downstream tasks.
 
 In this paper, the authors mention three limitations of available models. First, these models are either good at spatial or temporal learning. Most of these models are not capable of handling both modalities at the same time. If they are good at capturing long-range dependencies, they may not be able to handle larger areas, and vice versa. EO observation data are spatiotemporal in nature. We need both aspects of the data to understand changes.
 
@@ -22,21 +25,22 @@ Second, most of the evaluations done on these models were not performed on diver
 
 # Main Idea
 
-*In* Prithvi, the researchers used a ViT model. They replaced the 2D patch embedding and 2D positional encoding with 3D patch embedding and 1D positional encoding (sin/cosine encoding). The 3D input consists of (t), (h), and (w) dimensions. The 1D positional encoding is defined as:
+_In_ Prithvi, the researchers used a ViT model. They replaced the 2D patch embedding and 2D positional encoding with 3D patch embedding and 1D positional encoding (sin/cosine encoding). The 3D input consists of (t), (h), and (w) dimensions. The 1D positional encoding is defined as:
 
 <InlineMath expression="PE_{(pos, 2i)} = \sin\left(\frac{pos}{10000^{\frac{2i}{d_{\text{model}}}}}\right)" />
 
 <InlineMath expression="PE_{(pos, 2i+1)} = \cos\left(\frac{pos}{10000^{\frac{2i}{d_{\text{model}}}}}\right)" />
 
 ![](../../assets/images/posts/prithvi-eo-2-0-a-versatile-multi-temporal-earth-geospatial-foundation-model/image.svg)
+![](../../assets/images/posts/prithvi-eo-2-0-a-versatile-multi-temporal-earth-geospatial-foundation-model/image-dark.svg 'dark')
 
-![](../../assets/images/posts/prithvi-eo-2-0-a-versatile-multi-temporal-earth-geospatial-foundation-model/image-dark.svg "dark")
+Here is the same idea, interactively. A small patch, as a 6 × 6 grid of pixels — each one sitting at its own point of the seasonal cycle. Click a pixel and its full **1 × 18 temporal code** is pulled out beside it: one cell per channel, dark for +1 and light for −1.
+
+<TemporalEncodingGrid />
 
 They also encoded metadata such as latitude, longitude, and the day of the year, and added it to the embedding token using a weighted sum of learned weights. Since latitude, longitude, and day-of-the-year information can be missing from the data, the authors simulate such situations by randomly dropping either temporal or geolocation information while masking image patches. Attention is applied across both spatial and temporal dimensions. So, it is able to handle both modalities at different scales.&#x20;
 
-![](../../assets/images/posts/prithvi-eo-2-0-a-versatile-multi-temporal-earth-geospatial-foundation-model/image_2.svg)
 
-![](../../assets/images/posts/prithvi-eo-2-0-a-versatile-multi-temporal-earth-geospatial-foundation-model/image_2-dark.svg "dark")
 
 Prithvi was scaled to 600M parameters, placing it among the largest models for EO tasks. MAE is used for pretraining. Prithvi was trained on a 4.2 million global time-series dataset.
 

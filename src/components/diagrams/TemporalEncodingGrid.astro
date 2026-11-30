@@ -1,0 +1,376 @@
+---
+/**
+ * Temporal-encoding grid (Prithvi-EO 2.0 post).
+ *
+ * Prithvi orders the temporal axis of its 3D patches with the classic
+ * transformer 1-D sinusoidal encoding:
+ *   PE(pos,2i)   = sin(pos / 10000^(2i/d))
+ *   PE(pos,2i+1) = cos(pos / 10000^(2i/d))
+ * Each frequency band is a wave, and the 18 channels together are one
+ * pixel's temporal "fingerprint": nearby steps look alike, far ones don't.
+ *
+ * The figure is a 6 × 6 patch of pixels. Every pixel sits at its own point of
+ * the seasonal cycle, so every pixel has a different fingerprint. Click one and
+ * its 1 × 18 code is pulled out below as a strip — one cell per channel, its
+ * shade the channel's value (dark = +1, light = -1). Everything stays on the
+ * site's gray ramp: this is a *code*, not a false-color image.
+ *
+ * Grid and strip are painted by script from the same encode() so they can never
+ * disagree; with JS off the panel still shows the patch and the empty strip.
+ */
+
+const SIDE = 6 // pixels per side of the patch
+const T = 18 // channels: one per time step of the sequence
+const DEFAULT_COL = 2
+const DEFAULT_ROW = 3
+
+const cells = Array.from({ length: SIDE * SIDE }, (_, i) => ({
+  p: i,
+  x: i % SIDE,
+  y: Math.floor(i / SIDE)
+}))
+const channels = Array.from({ length: T }, (_, i) => i)
+const cfg = JSON.stringify({ SIDE, T, DEFAULT_COL, DEFAULT_ROW })
+---
+
+<figure
+  class="teg"
+  data-teg
+  data-cfg={cfg}
+  aria-label="Prithvi's temporal sinusoidal encoding: a six by six patch of pixels, each with an 18-channel code"
+>
+  <div class="panel">
+    <div class="grid-wrap">
+      <div
+        class="grid"
+        data-grid
+        role="grid"
+        tabindex="0"
+        aria-label="A 6 by 6 patch of pixels. Use the arrow keys to move the selection."
+      >
+        {
+          cells.map((c) => (
+            <span
+              class="cell"
+              role="gridcell"
+              data-cell
+              data-p={c.p}
+              aria-selected={c.x === DEFAULT_COL && c.y === DEFAULT_ROW ? 'true' : 'false'}
+            />
+          ))
+        }
+      </div>
+
+      <div class="readout">
+        <div class="readout-head">
+          <span class="key" data-key
+            >pixel {String(DEFAULT_COL).padStart(2, '0')},{String(DEFAULT_ROW).padStart(2, '0')}</span
+          >
+          <span class="sub">its 1 × 18 code — one cell per channel, low frequency first</span>
+        </div>
+        <div class="strip" data-strip role="img" aria-label="The 18-channel temporal encoding of the selected pixel">
+          {channels.map(() => <span class="chan" />)}
+        </div>
+        <div class="scale">
+          <span class="swatch" aria-hidden="true"></span>
+          <span>+1</span>
+          <span class="swatch low" aria-hidden="true"></span>
+          <span>−1</span>
+          <span class="t-label">ch 0 → ch 17</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <figcaption>
+    A 6 × 6 patch: every pixel carries an 18-channel temporal code — the 1-D sinusoidal encoding read at its position in
+    the sequence. Click a pixel to pull that 1 × 18 vector out as a strip, one cell per channel, dark for +1 and light
+    for −1. Read left to right, the low-frequency channels hardly move and the high-frequency ones swing fast, so every
+    position gets a unique but smooth fingerprint — order and seasonality, with no absolute clock. Pixels next to each
+    other land on nearly the same fingerprint; far-apart ones do not. (Schematic: 18 channels, and a seasonal spread
+    across the patch standing in for real phenology.)
+  </figcaption>
+</figure>
+
+<style>
+  .teg {
+    margin: 3em 0;
+    text-align: start;
+  }
+
+  .panel {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
+    backdrop-filter: blur(10px);
+    padding: 1.1rem;
+  }
+
+  .grid-wrap {
+    display: flex;
+    align-items: center;
+    gap: 1.4rem;
+  }
+
+  /* ---- the patch ---- */
+  .grid {
+    flex: 0 0 auto;
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 3px;
+    width: min(11.5rem, 42vw);
+  }
+  .grid:focus-visible {
+    outline: 1.5px dashed var(--text-tertiary);
+    outline-offset: 3px;
+    border-radius: 6px;
+  }
+
+  /* ---- readout ---- */
+  .readout {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .readout-head {
+    display: flex;
+    align-items: baseline;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+    margin-bottom: 0.5rem;
+  }
+  .key {
+    font-family: var(--mono);
+    font-size: var(--font-size-s);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-primary);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 0.1rem 0.4rem;
+    background: var(--code-bg);
+  }
+  .sub {
+    font-size: var(--font-size-s);
+    color: var(--text-tertiary);
+    line-height: 1.5;
+  }
+
+  .strip {
+    display: grid;
+    grid-template-columns: repeat(18, minmax(0, 1fr));
+    gap: 2px;
+    border-radius: 4px;
+  }
+  .chan {
+    height: 2.4rem;
+    border-radius: var(--radius-sm, 4px);
+    border: 1px solid var(--border);
+    background: var(--code-bg);
+    transition: background 0.2s ease-out;
+  }
+
+  .scale {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin-top: 0.5rem;
+    font-family: var(--mono);
+    font-size: var(--font-size-s);
+    color: var(--text-tertiary);
+  }
+  .swatch {
+    width: 0.7rem;
+    height: 0.7rem;
+    border-radius: 2px;
+    background: var(--pixel-high);
+  }
+  .swatch.low {
+    background: var(--pixel-low);
+    margin-left: 0.5rem;
+  }
+  .t-label {
+    margin-left: auto;
+  }
+
+  figcaption {
+    margin-top: 0.9rem;
+    font-size: var(--font-size-s);
+    line-height: 1.5;
+    color: var(--text-tertiary);
+  }
+
+  @media (max-width: 640px) {
+    .panel {
+      padding: 0.8rem;
+    }
+    .grid-wrap {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 1.1rem;
+    }
+    .grid {
+      width: min(10rem, 55vw);
+    }
+    .chan {
+      height: 1.7rem;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .chan,
+    .teg :global(.cell) {
+      transition: none;
+    }
+  }
+</style>
+
+<style is:global>
+  /* Cells are created in markup but the hover/selection states are shared with
+     the JS-painted ones, so the patch rules live unscoped under .teg. */
+  .teg .cell {
+    aspect-ratio: 1 / 1;
+    border-radius: 4px;
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition:
+      box-shadow 0.15s ease-out,
+      transform 0.15s ease-out;
+  }
+  .teg .cell:hover {
+    transform: scale(1.12);
+  }
+  .teg .cell[aria-selected='true'] {
+    box-shadow:
+      0 0 0 1.5px var(--bg),
+      0 0 0 3px var(--text-primary);
+    z-index: 1;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .teg .cell {
+      transition: none;
+    }
+    .teg .cell:hover {
+      transform: none;
+    }
+  }
+</style>
+
+<script is:inline>
+  ;(function () {
+    /* One seasonal cycle spans the 18 steps, so band i completes (i + 1) whole
+       cycles across it: band 0 is one slow sweep, band 8 is the fast one.
+       Same construction as PE(pos, 2i) / PE(pos, 2i+1), with the wavelength
+       ladder made legible at this scale. */
+    function encode(pos, T) {
+      const out = []
+      for (let i = 0; i < T / 2; i++) {
+        const angle = (2 * Math.PI * (i + 1) * pos) / T
+        out.push(Math.sin(angle), Math.cos(angle))
+      }
+      return out
+    }
+
+    /* Where a pixel sits in the cycle. A smooth field, so neighbours in the
+       patch read almost the same — which is the whole point of the encoding. */
+    function phase(x, y) {
+      const p = 0.5 + 0.46 * Math.sin((x / 5) * Math.PI * 1.2 + 0.6) * Math.cos((y / 5) * Math.PI * 0.8)
+      return Math.max(0, Math.min(1, p))
+    }
+
+    function tokens() {
+      const cs = getComputedStyle(document.documentElement)
+      const read = function (n) {
+        return cs.getPropertyValue(n).trim()
+      }
+      return {
+        low: read('--pixel-low') || '#e0e0de',
+        high: read('--pixel-high') || '#484847'
+      }
+    }
+
+    // value in [-1, 1] (or k in [0, 1]) → the site's gray ramp
+    function ramp(a, b, k) {
+      const part = function (h) {
+        return [1, 3, 5].map(function (i) {
+          return parseInt(h.slice(i, i + 2), 16)
+        })
+      }
+      const pa = part(a)
+      const pb = part(b)
+      const c = function (i) {
+        return Math.round(pa[i] + (pb[i] - pa[i]) * k)
+      }
+      return 'rgb(' + c(0) + ' ' + c(1) + ' ' + c(2) + ')'
+    }
+
+    function setup() {
+      document.querySelectorAll('[data-teg]:not([data-ready])').forEach(function (fig) {
+        fig.setAttribute('data-ready', '')
+        const cfg = JSON.parse(fig.dataset.cfg)
+        const grid = fig.querySelector('[data-grid]')
+        const cells = Array.from(fig.querySelectorAll('[data-cell]'))
+        const chans = Array.from(fig.querySelectorAll('.chan'))
+        const key = fig.querySelector('[data-key]')
+
+        let sel = { x: cfg.DEFAULT_COL, y: cfg.DEFAULT_ROW }
+
+        function paint() {
+          const tk = tokens()
+          cells.forEach(function (cell) {
+            const p = +cell.dataset.p
+            const k = phase(p % cfg.SIDE, Math.floor(p / cfg.SIDE))
+            cell.style.background = ramp(tk.low, tk.high, k)
+          })
+          const k = phase(sel.x, sel.y)
+          encode(k * cfg.T, cfg.T).forEach(function (v, i) {
+            chans[i].style.background = ramp(tk.low, tk.high, (v + 1) / 2)
+          })
+          key.textContent = 'pixel ' + String(sel.x).padStart(2, '0') + ',' + String(sel.y).padStart(2, '0')
+          grid.setAttribute(
+            'aria-label',
+            'A 6 by 6 patch of pixels. Selected: column ' +
+              sel.x +
+              ', row ' +
+              sel.y +
+              '. Use the arrow keys to move the selection.'
+          )
+        }
+
+        function select(x, y) {
+          sel = { x: x, y: y }
+          cells.forEach(function (cell) {
+            const p = +cell.dataset.p
+            cell.setAttribute('aria-selected', p % cfg.SIDE === x && Math.floor(p / cfg.SIDE) === y ? 'true' : 'false')
+          })
+          paint()
+        }
+
+        grid.addEventListener('click', function (e) {
+          const cell = e.target.closest('[data-cell]')
+          if (!cell) return
+          const p = +cell.dataset.p
+          select(p % cfg.SIDE, Math.floor(p / cfg.SIDE))
+        })
+
+        grid.addEventListener('keydown', function (e) {
+          const d = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key]
+          if (!d) return
+          e.preventDefault()
+          const x = Math.max(0, Math.min(cfg.SIDE - 1, sel.x + d[0]))
+          const y = Math.max(0, Math.min(cfg.SIDE - 1, sel.y + d[1]))
+          select(x, y)
+        })
+
+        paint()
+
+        // keep the ramp honest when the theme flips
+        new MutationObserver(paint).observe(document.documentElement, {
+          attributes: true,
+          attributeFilter: ['class']
+        })
+      })
+    }
+
+    setup()
+    document.addEventListener('astro:page-load', setup)
+  })()
+</script>

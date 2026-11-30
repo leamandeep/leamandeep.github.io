@@ -1,14 +1,15 @@
 ---
-import katex from 'katex';
-import 'katex/dist/katex.min.css';
+import katex from 'katex'
+import 'katex/dist/katex.min.css'
 
 interface Props {
-  expression: string;
+  expression: string
 }
-const { expression } = Astro.props;
+const { expression } = Astro.props
 const html = katex.renderToString(expression, {
   throwOnError: false,
-  displayMode: true,
-});
+  displayMode: true
+})
 ---
+
 <div class="katex-block" set:html={html} />

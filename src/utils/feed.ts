@@ -119,7 +119,8 @@ async function generateFeedInstance(context: APIContext) {
 
   const posts = await getCollection('posts', ({ id }: CollectionEntry<'posts'>) => !id.startsWith('_'))
   const sortedPosts = posts.sort(
-    (a: CollectionEntry<'posts'>, b: CollectionEntry<'posts'>) => b.data.publishDate.valueOf() - a.data.publishDate.valueOf()
+    (a: CollectionEntry<'posts'>, b: CollectionEntry<'posts'>) =>
+      b.data.publishDate.valueOf() - a.data.publishDate.valueOf()
   )
 
   for (const post of sortedPosts) {

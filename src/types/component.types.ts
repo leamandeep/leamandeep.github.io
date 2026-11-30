@@ -10,11 +10,11 @@ export interface PostLayoutProps {
   title: string
   publishDate: Date
   updatedDate?: Date
-  description:string
+  description: string
   image?: string
   readingTime?: ReadingTime
-  toc?: TOCItem[],
-  tags:string[],
+  toc?: TOCItem[]
+  tags: string[]
   contentFeatures?: ContentFeatures
 }
 

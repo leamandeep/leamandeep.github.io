@@ -42,6 +42,10 @@ export const { getStaticPaths, GET } = await OGImageRoute({
         families: ['Geist', 'Noto Sans SC']
       }
     },
-    fonts: ['public/fonts/Geist-Variable.woff2', 'public/fonts/NotoSansSC-Regular.otf', 'public/fonts/NotoSansSC-Bold.otf']
+    fonts: [
+      'public/fonts/Geist-Variable.woff2',
+      'public/fonts/NotoSansSC-Regular.otf',
+      'public/fonts/NotoSansSC-Bold.otf'
+    ]
   })
 })

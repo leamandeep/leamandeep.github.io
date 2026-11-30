@@ -13,6 +13,10 @@ tags:
   - Agriculture
 publishDate: 2026-11-08
 ---
+
+import TimeSeriesTokenDiagram from '@/components/diagrams/TimeSeriesTokenDiagram.astro'
+import PixelCropExplorer from '@/components/diagrams/PixelCropExplorer.astro'
+
 # Introduction
 
 *C*rop mapping is one of the most critical recurring challenges in agricultural remote sensing. The task quickly becomes complex when scaling across large geographic areas or working with scarce ground-truth labels. While specialists often rely on spectral libraries to address label scarcity, this approach comes with significant operational limitations. In this post, I explore how modern computer vision and deep learning techniques provide a more robust, scalable solution.
@@ -29,6 +33,10 @@ The idea was to use satellite imagery from Sentinel-1 and Sentinel-2 to identify
 
 To explore this, I developed a model that converts satellite observations into a set of learned representations. In simple terms, the model tries to identify similarities between different crop signals and organize them into groups based on their underlying characteristics.
 
+A useful way to see one part of this is *tokenization*: each monthly observation across the growing season is quantized into a single discrete token. Even cloud-gapped months still resolve to a token, because Sentinel-1 fills in where optical imagery drops out. Hover (or tap) a month to see what that step becomes.
+
+<TimeSeriesTokenDiagram />
+
 However, learning these representations is only one part of the problem. Different crops can sometimes exhibit similar signatures, while the same crop may behave differently across regions. Naturally, the model will not always group them correctly.
 
 This is where the annotation workflow comes into play.
@@ -39,16 +47,15 @@ Another challenge is missing satellite observations, particularly in optical ima
 
 The goal of this experiment was not simply to build another crop classification model. I wanted to explore whether we could make crop annotation more adaptable by combining learned satellite representations with human feedback, reducing the amount of manual labeling required while allowing the model to improve over time.
 
-![Monthly observation pattern across the growing season](../../assets/images/posts/rethinking-crop-annotation-through-representation-learning/image.svg)
-![](../../assets/images/posts/rethinking-crop-annotation-through-representation-learning/image-dark.svg "dark")
+The same season, seen from the imagery side: a 6 × 6 crop of a field, one cell per pixel. Pick any pixel to pull its month-by-month record — Sentinel-2 optical and Sentinel-1 SAR as the lines, with the token each month quantizes to drawn as the bars behind them.
 
-![Observation timeline with human-in-the-loop refinement](../../assets/images/posts/rethinking-crop-annotation-through-representation-learning/image_2.svg)
-![](../../assets/images/posts/rethinking-crop-annotation-through-representation-learning/image_2-dark.svg "dark")
+<PixelCropExplorer />
+
 
 # Current Limitation
 
 *A*lthough the framework has shown promising results, there are still a few limitations that need to be addressed.
 
-* **Lack of multimodal support:** Currently, the model does not support multiple satellite data sources together. Combining optical imagery from Sentinel-2 with SAR observations from Sentinel-1 could help the model better understand crop characteristics, especially under cloudy conditions.
-* **Seasonal crop confusion:** Crops such as winter paddy and monsoon paddy need to be handled carefully. Although they belong to the same crop category, their growing seasons and temporal patterns differ. Without properly accounting for these differences, the model may struggle to distinguish them or group them incorrectly.
-* **Still experimental:** The framework is still in its experimental stage. There is plenty of room for improvement, particularly in how the model learns crop representations and adapts to different regions. For now, the idea is to keep experimenting, identify what works and what doesn't, and improve it along the way
+- **Lack of multimodal support:** Currently, the model does not support multiple satellite data sources together. Combining optical imagery from Sentinel-2 with SAR observations from Sentinel-1 could help the model better understand crop characteristics, especially under cloudy conditions.
+- **Seasonal crop confusion:** Crops such as winter paddy and monsoon paddy need to be handled carefully. Although they belong to the same crop category, their growing seasons and temporal patterns differ. Without properly accounting for these differences, the model may struggle to distinguish them or group them incorrectly.
+- **Still experimental:** The framework is still in its experimental stage. There is plenty of room for improvement, particularly in how the model learns crop representations and adapts to different regions. For now, the idea is to keep experimenting, identify what works and what doesn't, and improve it along the way

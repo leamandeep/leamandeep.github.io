@@ -1,0 +1,80 @@
+/* ==========================================================================
+   Scroll-stepped diagrams
+   Used by src/components/ui/Diagram.astro. Global (unscoped) on purpose: the
+   diagram artwork arrives through a slot, so component-scoped styles cannot
+   reach it. Artwork opts into behaviour with data-* hooks:
+     [data-layer]                 reveals with its step
+     [data-layer] [data-pulse]    "held" loop while its step is current
+     [data-layer] [data-draw]     connector that draws itself in
+   ========================================================================== */
+
+/* No-JS / no-IntersectionObserver: everything stays visible. */
+.diagram [data-layer] {
+  opacity: 1;
+}
+
+.diagram[data-animated] [data-layer] {
+  opacity: 0;
+  transition:
+    opacity 0.45s cubic-bezier(0.2, 0.7, 0.2, 1),
+    stroke-width 0.3s ease;
+}
+
+.diagram[data-animated] [data-layer][data-on] {
+  opacity: 1;
+}
+
+/* Attention loop, borrowed from the "held" idea: the stroke thickens rather
+   than the colour changing, so it works in both themes without an accent. */
+@keyframes held {
+  0%,
+  100% {
+    stroke-width: 1.4px;
+  }
+  50% {
+    stroke-width: 3.2px;
+  }
+}
+
+.diagram [data-pulse] {
+  stroke-width: 1.4px;
+}
+
+.diagram [data-layer][data-focus] [data-pulse] {
+  animation: held 1.2s ease-in-out infinite;
+}
+
+/* Radar ripple for "look here", scaled around the element's own centre. */
+@keyframes ripple {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.55);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1);
+  }
+}
+
+.diagram [data-pop] {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.diagram [data-layer][data-on] [data-pop] {
+  animation: ripple 1.5s ease-out infinite;
+}
+
+/* Self-drawing connectors (--draw is the path length, set per element). */
+.diagram [data-draw] {
+  stroke-dasharray: var(--draw, 420);
+  stroke-dashoffset: 0;
+}
+
+.diagram[data-animated] [data-layer]:not([data-on]) [data-draw] {
+  stroke-dashoffset: var(--draw, 420);
+}
+
+.diagram[data-animated] [data-layer][data-on] [data-draw] {
+  transition: stroke-dashoffset 0.7s ease-out 0.12s;
+}

@@ -1,11 +1,10 @@
-
-import { config, fields, collection } from '@keystatic/core';
-import { block, inline } from '@keystatic/core/content-components';
-import { Sigma } from 'lucide-react';
+import { config, fields, collection } from '@keystatic/core'
+import { block, inline } from '@keystatic/core/content-components'
+import { Sigma } from 'lucide-react'
 
 export default config({
   storage: {
-    kind: 'local',
+    kind: 'local'
   },
 
   collections: {
@@ -14,14 +13,14 @@ export default config({
       slugField: 'title',
       path: 'src/content/posts/*',
       format: {
-        contentField: 'content',
+        contentField: 'content'
       },
 
       schema: {
         title: fields.slug({
           name: {
-            label: 'Title',
-          },
+            label: 'Title'
+          }
         }),
 
         description: fields.text({
@@ -29,14 +28,14 @@ export default config({
           validation: {
             length: {
               min: 10,
-              max: 400,
-            },
-          },
+              max: 400
+            }
+          }
         }),
 
         draft: fields.checkbox({
           label: 'Draft',
-          defaultValue: false,
+          defaultValue: false
         }),
 
         logType: fields.select({
@@ -44,36 +43,40 @@ export default config({
           options: [
             {
               label: 'Reading',
-              value: 'reading',
+              value: 'reading'
             },
             {
               label: 'Work',
-              value: 'work',
+              value: 'work'
             },
+            {
+              label: 'Playground',
+              value: 'playground'
+            }
           ],
-          defaultValue: 'reading',
+          defaultValue: 'reading'
         }),
 
         tags: fields.array(
           fields.text({
-            label: 'Tag',
+            label: 'Tag'
           }),
           {
             label: 'Tags',
-            itemLabel: (props) => props.value,
+            itemLabel: (props) => props.value
           }
         ),
 
         publishDate: fields.date({
-          label: 'Publish Date',
+          label: 'Publish Date'
         }),
 
         updatedDate: fields.date({
-          label: 'Updated Date',
+          label: 'Updated Date'
         }),
 
         ogImage: fields.text({
-          label: 'OG Image',
+          label: 'OG Image'
         }),
 
         content: fields.mdx({
@@ -82,20 +85,20 @@ export default config({
           options: {
             image: {
               directory: 'src/assets/images/posts',
-              publicPath: '../../assets/images/posts',
-            },
+              publicPath: '../../assets/images/posts'
+            }
           },
 
           components: {
             Math: block({
               label: 'Math',
-              icon: <Sigma/>,
+              icon: <Sigma />,
 
               schema: {
                 expression: fields.text({
                   label: 'LaTeX expression',
-                  multiline: true,
-                }),
+                  multiline: true
+                })
               },
               // @ts-ignore
               preview: (props) => (
@@ -104,34 +107,29 @@ export default config({
                     padding: '0.5rem',
                     fontFamily: 'monospace',
                     background: '#f5f5f5',
-                    whiteSpace: 'pre-wrap',
+                    whiteSpace: 'pre-wrap'
                   }}
                 >
                   {props.fields.expression.value || 'Enter LaTeX…'}
                 </div>
-              ),
+              )
             }),
 
             InlineMath: inline({
               label: 'Math (inline)',
-              icon: <Sigma/>,
+              icon: <Sigma />,
 
               schema: {
                 expression: fields.text({
-                  label: 'LaTeX expression',
-                }),
+                  label: 'LaTeX expression'
+                })
               },
-// @ts-ignore
-              preview: (props) => (
-                <code>
-                  {props.fields.expression.value || 'Enter LaTeX…'}
-                </code>
-              ),
-            }),
-          },
-        }),
-      },
-    }),
-  },
-});
-
+              // @ts-ignore
+              preview: (props) => <code>{props.fields.expression.value || 'Enter LaTeX…'}</code>
+            })
+          }
+        })
+      }
+    })
+  }
+})

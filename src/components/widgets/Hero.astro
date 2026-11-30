@@ -1,0 +1,177 @@
+---
+/**
+ * Home hero (Concept A — "Big Type").
+ * Bold statement headline with the single teal highlight on the key word,
+ * a short positioning line, and labeled contact links with an arrow.
+ * Load-in animation: each headline line reveals top→bottom (line-mask),
+ * then the sub + links fade up. Honours prefers-reduced-motion.
+ */
+const links = [
+  { label: 'GitHub', href: 'https://github.com/leamandeep' },
+  { label: 'LinkedIn', href: 'https://linkedin.com/in/leamandeep' },
+  { label: 'Email', href: 'mailto:deep.aman6174@gmail.com' }
+]
+---
+
+<header class="hero">
+  <h1 class="statement">
+    <span class="line"><span class="inner">I build AI</span></span>
+    <span class="line"><span class="inner">that reads the <mark>planet</mark>.</span></span>
+  </h1>
+  <p class="lede">
+    <span class="name">Aman Deep</span> — machine learning × Earth observation. I teach machines to listen to crops, cities,
+    and wildfires so satellite stories reach the people who need them.
+  </p>
+  <nav class="contact" aria-label="Contact">
+    {
+      links.map((l) => (
+        <a
+          href={l.href}
+          class="clink"
+          target={l.href.startsWith('http') ? '_blank' : undefined}
+          rel="noopener noreferrer"
+        >
+          {l.label}{' '}
+          <span class="arr" aria-hidden="true">
+            &#8594;
+          </span>
+        </a>
+      ))
+    }
+  </nav>
+
+  {/* The site's one handwritten note — Caveat is reserved for exactly this kind of aside. */}
+  <p class="ps">p.s. the playground below is the quickest way in ↓</p>
+</header>
+
+<style>
+  .hero {
+    padding-top: 1.5rem;
+  }
+
+  .statement {
+    margin: 0 0 1.25rem;
+    font-size: clamp(2.5rem, 7vw, 3.75rem);
+    font-weight: var(--font-weight-bold);
+    line-height: 1.02;
+    letter-spacing: -0.035em;
+    color: var(--text-primary);
+  }
+  .line {
+    display: block;
+    overflow: hidden;
+    padding-bottom: 0.04em;
+  }
+  .inner {
+    display: block;
+    animation: rise 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  .line:nth-child(2) .inner {
+    animation-delay: 0.09s;
+  }
+
+  .statement mark {
+    color: var(--text-primary);
+    background: var(--mark);
+    padding: 0 0.08em;
+    border-radius: 4px;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+
+  .lede {
+    max-width: 44rem;
+    margin: 0 0 1.4rem;
+    font-size: var(--font-size-l);
+    line-height: 1.6;
+    color: var(--text-secondary);
+    animation: fade-up 0.6s ease-out 0.28s both;
+  }
+  .name {
+    color: var(--text-primary);
+    font-weight: var(--font-weight-bold);
+  }
+
+  .contact {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.1rem;
+    animation: fade-up 0.6s ease-out 0.4s both;
+  }
+  .clink {
+    font-size: var(--font-size-m);
+    color: var(--text-primary);
+    text-decoration: none;
+    border-bottom: 1.5px solid var(--mark);
+    padding-bottom: 2px;
+    transition:
+      color 0.2s ease-out,
+      border-color 0.2s ease-out;
+  }
+  .clink .arr {
+    display: inline-block;
+    transform: rotate(-40deg);
+    transform-origin: 50% 60%;
+    margin: 0 0.05em;
+    transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .clink:hover {
+    color: var(--text-secondary);
+    border-color: var(--text-secondary);
+  }
+  .clink:hover .arr {
+    transform: rotate(-40deg) translate(2px, -2px);
+  }
+  .clink:focus-visible {
+    outline: 1.5px dashed var(--text-tertiary);
+    outline-offset: 3px;
+    border-radius: 4px;
+  }
+
+  .ps {
+    margin: 1.9rem 0 0;
+    font-family: var(--cursive);
+    font-size: 1.5rem;
+    line-height: 1.2;
+    font-weight: 500;
+    color: var(--text-secondary);
+    transform: rotate(-1.2deg);
+    transform-origin: left center;
+    animation: fade-up 0.6s ease-out 0.52s both;
+  }
+
+  @keyframes rise {
+    from {
+      transform: translateY(110%);
+    }
+    to {
+      transform: translateY(0);
+    }
+  }
+  @keyframes fade-up {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .inner,
+    .lede,
+    .contact,
+    .ps {
+      animation: none;
+    }
+    .clink .arr,
+    .clink {
+      transition: none;
+    }
+    .clink:hover .arr {
+      transform: rotate(-40deg);
+    }
+  }
+</style>

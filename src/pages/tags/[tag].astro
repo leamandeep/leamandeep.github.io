@@ -34,7 +34,8 @@ const { tag, posts } = Astro.props
 >
   <main>
     <h1 class="page-heading">
-      #{{ tag }} <span class="count">{posts.length}</span>
+      #{{ tag }}
+      <span class="count">{posts.length}</span>
     </h1>
     <PostList posts={posts} meta="day" groupByMonth stagger />
     <a class="all-tags" href="/tags/">all tags</a>

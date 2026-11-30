@@ -16,17 +16,17 @@ import { themeConfig } from './src/config'
 import { imageConfig } from './src/utils/image-config'
 import path from 'path'
 
-import react from '@astrojs/react';
-import markdoc from '@astrojs/markdoc';
+import react from '@astrojs/react'
+import markdoc from '@astrojs/markdoc'
 
 import keystatic from '@keystatic/astro'
-import { unified } from '@astrojs/markdown-remark'; // <-- new import
+import { unified } from '@astrojs/markdown-remark' // <-- new import
 
-import svelte from '@astrojs/svelte';
+import svelte from '@astrojs/svelte'
 
 export default defineConfig({
   site: themeConfig.site.website,
-  output: "static",
+  output: 'static',
   image: {
     service: {
       entrypoint: 'astro/assets/services/sharp',
@@ -50,13 +50,20 @@ export default defineConfig({
       rehypePlugins: [rehypeKatex, rehypeCleanup, rehypeDarkImages, rehypeImageProcessor, rehypeCopyCode]
     })
   },
-  integrations: [mdx(), sitemap(), react(), markdoc(), svelte(), ...(process.env.NODE_ENV !== "production" ? [keystatic()] : [])],
+  integrations: [
+    mdx(),
+    sitemap(),
+    react(),
+    markdoc(),
+    svelte(),
+    ...(process.env.NODE_ENV !== 'production' ? [keystatic()] : [])
+  ],
   vite: {
     server: { hmr: false },
     resolve: { alias: { '@': path.resolve('./src') } },
-     optimizeDeps: {
-      include: ['lodash', 'lodash/debounce'],
-    },
+    optimizeDeps: {
+      include: ['lodash', 'lodash/debounce']
+    }
   },
   devToolbar: { enabled: false }
 })

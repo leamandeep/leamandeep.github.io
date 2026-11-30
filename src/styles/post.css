@@ -33,12 +33,26 @@
   margin-bottom: 1.75em;
 }
 
+/* Headings — navthings-style: hierarchy from spacing + weight, not size jumps.
+   The Display step (--font-size-xl) belongs to the post title alone, the page's
+   one heading; in-body sections step down one notch from it. */
 .prose .title h1 {
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-bold);
+  line-height: 1.3;
+  letter-spacing: -0.01em;
   margin: 0 0 0.375rem 0;
 }
 
-/* Headings — navthings-style: hierarchy from spacing + weight, not size jumps */
-.prose h1{
+.prose .content h1 {
+  font-size: var(--font-size-l);
+  font-weight: var(--font-weight-bold);
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+  margin: 2.75em 0 0.875em 0;
+}
+
+.prose h1 {
   font-size: var(--font-size-xl);
   font-weight: var(--font-weight-bold);
   line-height: 1.3;
@@ -643,7 +657,6 @@ html.dark img[data-theme-image='light'] {
   aspect-ratio: auto;
 }
 
-
 /* Tags / Badges */
 .prose .tags-container {
   display: flex;
@@ -664,7 +677,10 @@ html.dark img[data-theme-image='light'] {
   border-radius: 9999px; /* Pill shape */
   text-decoration: none;
   line-height: 1.4;
-  transition: color 0.2s ease-out, border-color 0.2s ease-out, background-color 0.2s ease-out;
+  transition:
+    color 0.2s ease-out,
+    border-color 0.2s ease-out,
+    background-color 0.2s ease-out;
 }
 
 /* Hover state for clickable tags */
@@ -680,7 +696,6 @@ html.dark img[data-theme-image='light'] {
   background-color: var(--astro-code-background);
   border-color: var(--text-secondary);
 }
-
 
 /* ==========================================================================
    Tabs Component
@@ -720,7 +735,10 @@ html.dark img[data-theme-image='light'] {
   padding: 0.75em 1.25em;
   cursor: pointer;
   white-space: nowrap;
-  transition: color 0.15s ease-out, border-color 0.15s ease-out, background-color 0.15s ease-out;
+  transition:
+    color 0.15s ease-out,
+    border-color 0.15s ease-out,
+    background-color 0.15s ease-out;
 }
 
 /* Tab Hover State */
@@ -730,7 +748,7 @@ html.dark img[data-theme-image='light'] {
 }
 
 /* Active Tab State */
-.prose .tab-button[aria-selected="true"],
+.prose .tab-button[aria-selected='true'],
 .prose .tab-button.active {
   color: var(--text-primary);
   border-bottom-color: var(--text-primary);
@@ -762,7 +780,6 @@ html.dark img[data-theme-image='light'] {
   margin-bottom: 0;
 }
 
-
 /* ==========================================================================
    Buttons
    ========================================================================== */
@@ -784,7 +801,11 @@ html.dark img[data-theme-image='light'] {
   cursor: pointer;
   white-space: nowrap;
   user-select: none;
-  transition: background-color 0.15s ease-out, border-color 0.15s ease-out, color 0.15s ease-out, opacity 0.15s ease-out;
+  transition:
+    background-color 0.15s ease-out,
+    border-color 0.15s ease-out,
+    color 0.15s ease-out,
+    opacity 0.15s ease-out;
 }
 
 /* Primary Button (Default) */

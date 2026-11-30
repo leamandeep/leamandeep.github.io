@@ -1,0 +1,567 @@
+---
+/**
+ * Pixel explorer (crop-annotation post).
+ *
+ * The tokenization diagram shows a year collapsing into tokens; this one shows
+ * the imagery those tokens came from. A 6 × 6 crop of a field — one cell per
+ * pixel, its shade how green that pixel was — sits beside the record of the
+ * pixel you pick: Sentinel-2 optical and Sentinel-1 SAR as the two lines, and
+ * the token each month quantized to as the bars behind them.
+ *
+ * The three series make the argument structurally, without prose:
+ *   · an optical month lost to cloud leaves a hole in the line, and its bar is
+ *     drawn hollow — that month's token came from SAR alone;
+ *   · a pixel with no clear month at all is painted in the `--nodata` void;
+ *   · the SAR line never breaks, so the token stream never breaks.
+ *
+ * Values, cloud gaps and token ids are generated deterministically from each
+ * pixel's coordinates (the same field on every load), illustrative of the
+ * method rather than measured output. Swap in real data via `pixelSeries`.
+ */
+
+const DEFAULT_PIXEL = 14
+---
+
+<figure
+  class="pxe"
+  data-pxe
+  aria-label="A six by six crop of satellite pixels; pick one to read its monthly Sentinel-1 and Sentinel-2 record and the tokens it quantizes to"
+>
+  <div class="panel">
+    <div class="layout">
+      <div class="crop">
+        <div
+          class="grid"
+          data-grid
+          role="grid"
+          tabindex="0"
+          aria-label="Crop pixels, 6 by 6. Use the arrow keys to move the selection."
+        >
+        </div>
+        <div class="scale">
+          <span class="swatch nodata" aria-hidden="true"></span>
+          <span>no obs.</span>
+        </div>
+        <div class="scale">
+          <span class="ramp" aria-hidden="true"></span>
+          <span>less → more green</span>
+        </div>
+      </div>
+
+      <div class="chart-col">
+        <div class="chart-head">
+          <span class="key" data-key>pixel {String(DEFAULT_PIXEL).padStart(2, '0')}</span>
+          <span class="sub">monthly record of the pixel you pick</span>
+        </div>
+        <div class="wrap">
+          <canvas
+            data-canvas
+            role="img"
+            aria-label="Chart: monthly observation values for the selected pixel as two lines — Sentinel-2 optical and Sentinel-1 SAR — with bars behind them showing the token each month quantizes to. Clouded months have no optical point and a hollow bar."
+          ></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <figcaption>
+    A 6 × 6 crop: each cell is one pixel, shaded by how green it was. Pick one and the record redraws — <b>Sentinel-2</b
+    > optical and <b>Sentinel-1</b> SAR as the lines, and the <b>token</b> each month quantizes to as the bars behind them.
+    Where optical was clouded there is no point on the line and the bar is drawn hollow: that month's token came from SAR
+    alone. The token stream never breaks, because the radar line never breaks. (Values are generated deterministically to
+    illustrate the method.)
+  </figcaption>
+</figure>
+
+<style>
+  .pxe {
+    margin: 3em 0;
+    text-align: start;
+  }
+
+  .panel {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
+    backdrop-filter: blur(10px);
+    padding: 1.1rem;
+  }
+
+  .layout {
+    display: flex;
+    align-items: stretch;
+    gap: 1.4rem;
+  }
+
+  /* ---- the crop ---- */
+  .crop {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.7rem;
+    width: min(11.5rem, 40%);
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 3px;
+  }
+  .grid:focus-visible {
+    outline: 1.5px dashed var(--text-tertiary);
+    outline-offset: 3px;
+    border-radius: 6px;
+  }
+
+  .scale {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    flex-wrap: wrap;
+    font-family: var(--mono);
+    font-size: var(--font-size-s);
+    line-height: 1.4;
+    color: var(--text-tertiary);
+  }
+  .swatch {
+    width: 0.7rem;
+    height: 0.7rem;
+    border-radius: 4px;
+    flex: 0 0 auto;
+  }
+  .swatch.nodata {
+    background: var(--nodata);
+  }
+  .ramp {
+    width: 3.5rem;
+    height: 0.7rem;
+    border-radius: 2px;
+    border: 1px solid var(--border);
+    background: linear-gradient(to right, var(--pixel-low), var(--pixel-high));
+  }
+
+  /* ---- the record ---- */
+  .chart-col {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .chart-head {
+    display: flex;
+    align-items: baseline;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+    margin-bottom: 0.5rem;
+  }
+  .key {
+    font-family: var(--mono);
+    font-size: var(--font-size-s);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-primary);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 0.1rem 0.4rem;
+    background: var(--code-bg);
+  }
+  .sub {
+    font-size: var(--font-size-s);
+    color: var(--text-tertiary);
+  }
+  .wrap {
+    position: relative;
+    height: 17rem;
+  }
+
+  figcaption {
+    margin-top: 0.9rem;
+    font-size: var(--font-size-s);
+    line-height: 1.5;
+    color: var(--text-tertiary);
+  }
+  figcaption b {
+    color: var(--text-secondary);
+    font-weight: var(--font-weight-bold);
+  }
+
+  @media (max-width: 720px) {
+    .panel {
+      padding: 0.8rem;
+    }
+    .layout {
+      flex-direction: column;
+      gap: 1.2rem;
+    }
+    .crop {
+      width: min(10rem, 60%);
+    }
+    .wrap {
+      height: 15rem;
+    }
+  }
+</style>
+
+<style is:global>
+  /* Cells are created in script, so they carry no Astro scope attribute —
+     their styles have to be global. Scoped by .pxe to stay local in effect. */
+  .pxe .px {
+    aspect-ratio: 1 / 1;
+    border-radius: 4px;
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition:
+      box-shadow 0.15s ease-out,
+      transform 0.15s ease-out;
+  }
+  .pxe .px:hover {
+    transform: scale(1.12);
+  }
+  .pxe .px[aria-selected='true'] {
+    box-shadow:
+      0 0 0 1.5px var(--bg),
+      0 0 0 3px var(--text-primary);
+    z-index: 1;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pxe .px {
+      transition: none;
+    }
+    .pxe .px:hover {
+      transform: none;
+    }
+  }
+</style>
+
+<script>
+  import Chart from 'chart.js/auto'
+
+  const SIDE = 6
+  const TOKEN_LEVELS = 64
+  const DEFAULT_PIXEL = 14
+  const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
+
+  /* Deterministic stand-in for a real crop tile: the same field on every load. */
+  function hash(a: number, b: number): number {
+    let h = (a * 374761393 + b * 668265263) >>> 0
+    h = (h ^ (h >> 13)) >>> 0
+    h = Math.imul(h, 1274126177) >>> 0
+    return ((h ^ (h >> 16)) >>> 0) / 4294967295
+  }
+
+  const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
+
+  // monsoon cloudiness, by month (0 = clear skies, 1 = rarely a usable view)
+  const CLOUD_BY_MONTH = [0.05, 0.05, 0.08, 0.12, 0.28, 0.85, 0.9, 0.92, 0.6, 0.15, 0.06, 0.05]
+
+  type Month = { s2: number | null; s1: number; token: number; fromSar: boolean }
+
+  function pixelSeries(p: number): Month[] {
+    const base = 0.16 + hash(p, 1) * 0.34
+    const amp = 0.18 + hash(p, 2) * 0.3
+    const phase = 0.12 + hash(p, 3) * 0.26 // peak green somewhere in the warm season
+    const cloudBias = (hash(p, 7) - 0.5) * 0.4 // some pixels are cloudier than their neighbours
+    const out: Month[] = []
+    for (let m = 0; m < 12; m++) {
+      const seasonal = base + amp * Math.sin(2 * Math.PI * ((m + 1) / 12 - phase))
+      const green = clamp(seasonal + (hash(p, 100 + m) - 0.5) * 0.05, 0.05, 0.85)
+      const sar = clamp(green * 0.72 + 0.22 + (hash(p, 300 + m) - 0.5) * 0.04, 0.05, 0.9)
+      const clouded = hash(p, 200 + m) < clamp(CLOUD_BY_MONTH[m] + cloudBias, 0, 1)
+      // the token is quantized from whichever observation survived the month
+      const source = clouded ? sar : green
+      out.push({
+        s2: clouded ? null : Number(green.toFixed(3)),
+        s1: Number(sar.toFixed(3)),
+        token: Math.round((clamp(source, 0, 0.9) / 0.9) * (TOKEN_LEVELS - 1)),
+        fromSar: clouded
+      })
+    }
+    return out
+  }
+
+  /** The shade drawn for a pixel: its greenest clear month, or the void. */
+  function pixelValue(months: Month[]): number | null {
+    const clear = months.map((m) => m.s2).filter((v): v is number => v != null)
+    return clear.length ? Math.max(...clear) : null
+  }
+
+  function token(name: string, fallback: string): string {
+    const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+    return v || fallback
+  }
+
+  function theme() {
+    const dark = document.documentElement.classList.contains('dark')
+    return {
+      primary: token('--text-primary', '#111'),
+      secondary: token('--text-secondary', '#5d5d5c'),
+      tertiary: token('--text-tertiary', '#8c8c8a'),
+      grid: token('--border', '#e4e3df'),
+      nodata: token('--nodata', dark ? '#f2f2f0' : '#0d0d0c'),
+      pixelLow: token('--pixel-low', dark ? '#4d4d4d' : '#e0e0de'),
+      pixelHigh: token('--pixel-high', dark ? '#dbdbdb' : '#484847'),
+      bg: token('--bg', dark ? '#1b1b1b' : '#f6f6f4'),
+      mono: token('--mono', 'monospace')
+    }
+  }
+
+  function mixHex(a: string, b: string, k: number): string {
+    const part = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))
+    const [ar, ag, ab] = part(a)
+    const [br, bg, bb] = part(b)
+    const c = (x: number, y: number) => Math.round(x + (y - x) * k)
+    return `rgb(${c(ar, br)} ${c(ag, bg)} ${c(ab, bb)})`
+  }
+
+  // A pixel's shade: low end of the ramp → high end, stretched across the range
+  // actually present in the crop so a field of similar pixels still reads with
+  // full tonal contrast. A pixel with no clear observation at all is the void,
+  // never a shade.
+  function shade(value: number | null, t: ReturnType<typeof theme>, span = [0, 0.9]): string {
+    if (value == null) return t.nodata
+    const [lo, hi] = span
+    const k = hi > lo ? (value - lo) / (hi - lo) : value
+    return mixHex(t.pixelLow, t.pixelHigh, clamp(k, 0, 1))
+  }
+
+  const hex = (token: number) => token.toString(16).padStart(2, '0')
+
+  // chart fills need alpha; the tokens are solid hex
+  function alpha(color: string, a: number): string {
+    if (!color.startsWith('#')) return color
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16))
+    return `rgba(${r} ${g} ${b} / ${a})`
+  }
+
+  function build() {
+    document.querySelectorAll<HTMLElement>('[data-pxe]:not([data-ready])').forEach((fig) => {
+      const canvas = fig.querySelector('[data-canvas]') as HTMLCanvasElement | null
+      if (!canvas) return
+      fig.setAttribute('data-ready', '')
+
+      const t = theme()
+      const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+      const grid = fig.querySelector('[data-grid]') as HTMLElement
+      const key = fig.querySelector('[data-key]') as HTMLElement
+
+      // -- the crop --------------------------------------------------------
+      const fields: Month[][] = []
+      const values: (number | null)[] = []
+      const cells: HTMLElement[] = []
+      for (let p = 0; p < SIDE * SIDE; p++) {
+        const months = pixelSeries(p)
+        fields.push(months)
+        values.push(pixelValue(months))
+      }
+      // tonal range actually present, so the crop shows real contrast
+      const seen = values.filter((v): v is number => v != null)
+      const span: [number, number] = [Math.min(...seen), Math.max(...seen)]
+
+      for (let p = 0; p < values.length; p++) {
+        const value = values[p]
+        const cell = document.createElement('span')
+        cell.className = 'px'
+        cell.setAttribute('role', 'gridcell')
+        cell.dataset.p = String(p)
+        cell.style.background = shade(value, t, span)
+        cell.setAttribute(
+          'aria-label',
+          value == null ? `pixel ${p}, no clear observation all season` : `pixel ${p}, greenness ${value.toFixed(2)}`
+        )
+        grid.appendChild(cell)
+        cells.push(cell)
+      }
+
+      // -- the record ------------------------------------------------------
+      // a token built from a clear optical month is filled; one rescued by SAR is hollow
+      const paintBars = (months: Month[], nt: ReturnType<typeof theme>) => ({
+        background: months.map((m) => (m.fromSar ? 'transparent' : alpha(nt.tertiary, 0.32))),
+        border: months.map((m) => (m.fromSar ? nt.tertiary : alpha(nt.tertiary, 0.55)))
+      })
+
+      let active = DEFAULT_PIXEL
+      let bars = paintBars(fields[active], t)
+
+      const chart: any = new Chart(canvas.getContext('2d') as CanvasRenderingContext2D, {
+        type: 'bar',
+        data: {
+          labels: MONTHS,
+          datasets: [
+            {
+              type: 'bar',
+              label: 'token',
+              data: fields[active].map((m) => m.token),
+              backgroundColor: bars.background,
+              borderColor: bars.border,
+              borderWidth: 1,
+              borderRadius: 2,
+              barPercentage: 0.62,
+              categoryPercentage: 0.8,
+              yAxisID: 'y1',
+              order: 3
+            },
+            {
+              type: 'line',
+              label: 'sentinel-2 · optical',
+              data: fields[active].map((m) => m.s2),
+              borderColor: t.primary,
+              backgroundColor: t.primary,
+              borderWidth: 2,
+              spanGaps: false,
+              pointRadius: 3.5,
+              pointHoverRadius: 6,
+              pointBackgroundColor: t.secondary,
+              pointBorderColor: t.primary,
+              order: 1
+            },
+            {
+              type: 'line',
+              label: 'sentinel-1 · SAR',
+              data: fields[active].map((m) => m.s1),
+              borderColor: t.tertiary,
+              backgroundColor: t.tertiary,
+              borderWidth: 1.5,
+              borderDash: [5, 4],
+              spanGaps: true,
+              pointRadius: 0,
+              pointHoverRadius: 5,
+              pointBackgroundColor: t.tertiary,
+              order: 2
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: reduced ? false : { duration: 450, easing: 'easeOutCubic' },
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: {
+              labels: { color: t.secondary, font: { family: t.mono, size: 11 }, boxWidth: 18 }
+            },
+            tooltip: {
+              backgroundColor: t.primary,
+              titleColor: t.bg,
+              bodyColor: t.bg,
+              padding: 10,
+              cornerRadius: 6,
+              displayColors: false,
+              callbacks: {
+                label: (c: any) => {
+                  const month = fields[active][c.dataIndex]
+                  if (c.dataset.label === 'token') {
+                    return ` token: ${hex(month.token)}${month.fromSar ? ' (from SAR — optical clouded)' : ''}`
+                  }
+                  if (c.parsed.y == null) return ' sentinel-2: no observation (cloud)'
+                  return ` ${String(c.dataset.label).split(' · ')[0]}: ${c.parsed.y.toFixed(2)}`
+                }
+              }
+            }
+          },
+          scales: {
+            x: {
+              grid: { color: 'transparent' },
+              ticks: { color: t.secondary, font: { family: t.mono, size: 11 } }
+            },
+            y: {
+              min: 0,
+              max: 0.9,
+              grid: { color: t.grid },
+              border: { display: false },
+              ticks: { color: t.secondary, font: { family: t.mono, size: 11 }, stepSize: 0.3 },
+              title: {
+                display: true,
+                text: 'observation value',
+                color: t.tertiary,
+                font: { family: t.mono, size: 11 }
+              }
+            },
+            y1: {
+              position: 'right',
+              min: 0,
+              max: TOKEN_LEVELS,
+              grid: { display: false },
+              border: { display: false },
+              ticks: { color: t.tertiary, font: { family: t.mono, size: 10 }, stepSize: 16 },
+              title: {
+                display: true,
+                text: 'token id',
+                color: t.tertiary,
+                font: { family: t.mono, size: 11 }
+              }
+            }
+          }
+        }
+      })
+
+      function select(p: number) {
+        active = p
+        cells.forEach((c) => c.setAttribute('aria-selected', c.dataset.p === String(p) ? 'true' : 'false'))
+        key.textContent = `pixel ${String(p).padStart(2, '0')}`
+
+        const months = fields[p]
+        bars = paintBars(months, theme())
+        const [tokenSet, optical, sar] = chart.data.datasets
+        tokenSet.data = months.map((m) => m.token)
+        tokenSet.backgroundColor = bars.background
+        tokenSet.borderColor = bars.border
+        optical.data = months.map((m) => m.s2)
+        sar.data = months.map((m) => m.s1)
+        chart.update(reduced ? 'none' : undefined)
+
+        const gaps = months.filter((m) => m.fromSar).length
+        grid.setAttribute(
+          'aria-label',
+          `Crop pixels, 6 by 6. Selected: column ${p % SIDE}, row ${Math.floor(p / SIDE)}, ${gaps} cloud-gapped months. Use the arrow keys to move the selection.`
+        )
+      }
+
+      grid.addEventListener('click', (e) => {
+        const cell = (e.target as HTMLElement).closest?.('[data-p]') as HTMLElement | null
+        if (cell) select(Number(cell.dataset.p))
+      })
+
+      grid.addEventListener('keydown', (e) => {
+        const step: Record<string, number> = { ArrowUp: -SIDE, ArrowDown: SIDE, ArrowLeft: -1, ArrowRight: 1 }
+        const d = step[e.key]
+        if (d == null) return
+        e.preventDefault()
+        select(clamp(active + d, 0, SIDE * SIDE - 1))
+      })
+
+      cells[DEFAULT_PIXEL].setAttribute('aria-selected', 'true')
+
+      // -- keep both halves honest when the theme flips --------------------
+      new MutationObserver(() => {
+        const nt = theme()
+        cells.forEach((cell, p) => {
+          cell.style.background = shade(values[p], nt, span)
+        })
+        const fresh = paintBars(fields[active], nt)
+        const [tokenSet, optical, sar] = chart.data.datasets
+        tokenSet.backgroundColor = fresh.background
+        tokenSet.borderColor = fresh.border
+        Object.assign(optical, {
+          borderColor: nt.primary,
+          backgroundColor: nt.primary,
+          pointBackgroundColor: nt.secondary,
+          pointBorderColor: nt.primary
+        })
+        Object.assign(sar, {
+          borderColor: nt.tertiary,
+          backgroundColor: nt.tertiary,
+          pointBackgroundColor: nt.tertiary
+        })
+        const o = chart.options as any
+        o.plugins.legend.labels.color = nt.secondary
+        o.plugins.legend.labels.font.family = nt.mono
+        o.plugins.tooltip.backgroundColor = nt.primary
+        o.plugins.tooltip.titleColor = o.plugins.tooltip.bodyColor = nt.bg
+        o.scales.y.grid.color = nt.grid
+        o.scales.x.ticks.color = o.scales.y.ticks.color = nt.secondary
+        o.scales.y.title.color = o.scales.y1.ticks.color = o.scales.y1.title.color = nt.tertiary
+        chart.update('none')
+      }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
+    })
+  }
+
+  build()
+  document.addEventListener('astro:page-load', build)
+</script>

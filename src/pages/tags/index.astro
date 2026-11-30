@@ -15,9 +15,7 @@ for (const post of posts) {
     counts.set(slug, entry)
   }
 }
-const tags = Array.from(counts.entries()).sort(
-  ([a, x], [b, y]) => y.count - x.count || a.localeCompare(b)
-)
+const tags = Array.from(counts.entries()).sort(([a, x], [b, y]) => y.count - x.count || a.localeCompare(b))
 ---
 
 <IndexLayout

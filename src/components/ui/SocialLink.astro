@@ -1,44 +1,43 @@
 ---
 export interface SocialLink {
-  name: string;
-  href: string;
-  iconClass: string;
-  label?: string;
+  name: string
+  href: string
+  iconClass: string
+  label?: string
 }
 
 interface Props {
-  showLabels?: boolean;
+  showLabels?: boolean
 }
 
-const { showLabels = false } = Astro.props;
+const { showLabels = false } = Astro.props
 
 const socialLinks: SocialLink[] = [
   {
     name: 'GitHub',
     href: 'https://github.com/leamandeep',
     iconClass: 'ph ph-github-logo',
-    label: 'GitHub',
+    label: 'GitHub'
   },
-//   {
-//     name: 'X (Twitter)',
-//     href: 'https://x.com/yourusername',
-//     iconClass: 'ph ph-x-logo',
-//     label: 'Twitter',
-//   },
+  //   {
+  //     name: 'X (Twitter)',
+  //     href: 'https://x.com/yourusername',
+  //     iconClass: 'ph ph-x-logo',
+  //     label: 'Twitter',
+  //   },
   {
     name: 'LinkedIn',
     href: 'https://linkedin.com/in/leamandeep',
     iconClass: 'ph ph-linkedin-logo',
-    label: 'LinkedIn',
+    label: 'LinkedIn'
   },
   {
     name: 'Email',
     href: 'mailto:deep.aman6174@gmail.com',
     iconClass: 'ph ph-envelope-simple',
-    label: 'Email',
+    label: 'Email'
   }
- 
-];
+]
 ---
 
 <ul class="social-links">
@@ -80,7 +79,10 @@ const socialLinks: SocialLink[] = [
     background-color: transparent;
     border: 1px solid transparent;
     text-decoration: none;
-    transition: color 0.15s ease-out, background-color 0.15s ease-out, border-color 0.15s ease-out;
+    transition:
+      color 0.15s ease-out,
+      background-color 0.15s ease-out,
+      border-color 0.15s ease-out;
   }
 
   .social-link:hover {

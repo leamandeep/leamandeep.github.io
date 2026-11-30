@@ -33,6 +33,7 @@
     "astro": "^6.4.6",
     "astro-og-canvas": "^0.13.0",
     "canvaskit-wasm": "^0.41.1",
+    "chart.js": "^4.6.2",
     "feed": "^5.2.1",
     "katex": "^0.18.0",
     "lucide-react": "^1.31.0",

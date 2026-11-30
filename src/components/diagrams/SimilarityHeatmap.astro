@@ -1,0 +1,337 @@
+---
+/**
+ * Interactive prompt-vs-class cosine-similarity heatmap (LSeg land-cover post).
+ *
+ * Rows = prompt vocabulary terms, columns = dataset target classes. Cell
+ * intensity encodes a 5-level cosine-similarity band (more intense = more
+ * similar). A pre ⇄ post mean-centering toggle reveals the point of the
+ * technique: before, similarity is inflated everywhere by a shared component;
+ * after, it collapses onto the correct class. Values are transcribed from the
+ * published 5-level figure; hover / focus a cell for its exact band.
+ *
+ * The grid is rendered server-side (the "before" matrix reads with JS off);
+ * JS only swaps bands on toggle and drives the readout. Grayscale ramp keeps it
+ * monochrome + theme-adaptive; the one teal accent marks only the active cell
+ * (DESIGN.md — The One Drop of Color Rule).
+ */
+
+const classes = ['Natural Vegetation', 'Forest', 'Soyabean', 'Corn', 'Water', 'Wetland']
+const classShort = ['nat. veg.', 'forest', 'soya', 'corn', 'water', 'wetland']
+const terms = ['vegetation', 'soya', 'Water body', 'Maize']
+
+// band 0=<0.2  1=0.2–0.4  2=0.4–0.6  3=0.6–0.8  4=>0.8  (rows follow `terms`)
+const pre: number[][] = [
+  [4, 4, 1, 2, 1, 1], // vegetation
+  [1, 2, 4, 1, 0, 2], // soya
+  [2, 1, 2, 2, 4, 3], // Water body
+  [2, 3, 2, 4, 2, 1], // Maize
+]
+const post: number[][] = [
+  [4, 3, 1, 1, 1, 1], // vegetation
+  [1, 0, 4, 1, 0, 1], // soya
+  [1, 1, 0, 0, 4, 2], // Water body
+  [1, 1, 1, 4, 0, 1], // Maize
+]
+const termMatch = [0, 2, 4, 3] // correct class per term (corner tick marker)
+
+const gridCols = `minmax(5.5rem,auto) repeat(${classes.length}, minmax(3.6rem,1fr))`
+const bandSw = [5, 20, 40, 66, 92] // text-primary % for each band's resting intensity
+---
+
+<figure class="hm" data-hm aria-label="Cosine similarity between prompt terms and dataset classes, before and after mean-centering">
+  <div class="bar">
+    <div class="toggle" role="group" aria-label="Mean-centering">
+      <span class="opt" role="button" tabindex="0" data-mode="pre" aria-pressed="true">before mean-centering</span>
+      <span class="opt" role="button" tabindex="0" data-mode="post" aria-pressed="false">after</span>
+    </div>
+    <div class="readout" data-readout role="status" aria-live="polite">
+      <span class="ro-idle">hover or focus a cell — intensity means similarity</span>
+    </div>
+  </div>
+
+  <div class="scroll">
+    <div class="grid" role="grid" style={`grid-template-columns: ${gridCols}`}>
+      <div class="corner" aria-hidden="true"></div>
+      {classes.map((c, i) => <div class="colhead" role="columnheader">{classShort[i]}</div>)}
+      {
+        terms.map((term, r) => (
+          <>
+            <div class="rowhead" role="rowheader">{term}</div>
+            {classes.map((cls, c) => (
+              <div
+                class="cell"
+                role="gridcell"
+                tabindex="0"
+                data-bin={pre[r][c]}
+                data-pre={pre[r][c]}
+                data-post={post[r][c]}
+                data-term={term}
+                data-class={cls}
+                data-match={termMatch[r] === c ? '' : undefined}
+              ></div>
+            ))}
+          </>
+        ))
+      }
+    </div>
+  </div>
+
+  <div class="legend" aria-hidden="true">
+    <span class="lg-label">less</span>
+    {bandSw.map((v, b) => <span class={`sw bin-${b}`}></span>)}
+    <span class="lg-label">more</span>
+  </div>
+
+  <figcaption>
+    Cosine similarity between prompt-vocabulary terms (rows) and dataset target
+    classes (columns). Toggle the two states to see why mean-centering matters:
+    it removes the shared component that inflates every score, sharpening the
+    matrix onto the correct class. Bands are read from the published 5-level
+    figure — hover a cell for its exact band.
+  </figcaption>
+</figure>
+
+<style>
+  .hm {
+    --cell: 2.6rem;
+    margin: 3em 0;
+    text-align: start;
+
+    /* single hue, intensity ∝ similarity — theme-adaptive via color-mix */
+    --b0: color-mix(in srgb, var(--text-primary) 5%, var(--code-bg));
+    --b1: color-mix(in srgb, var(--text-primary) 20%, var(--code-bg));
+    --b2: color-mix(in srgb, var(--text-primary) 40%, var(--code-bg));
+    --b3: color-mix(in srgb, var(--text-primary) 66%, var(--code-bg));
+    --b4: color-mix(in srgb, var(--text-primary) 92%, var(--code-bg));
+  }
+
+  /* ---- control + readout bar ---- */
+  .bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem 1.2rem;
+    margin-bottom: 0.9rem;
+  }
+  .toggle {
+    display: inline-flex;
+    border: 1px solid var(--border);
+    border-radius: 9999px;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+  .opt {
+    font-family: var(--mono);
+    font-size: var(--font-size-s);
+    padding: 0.35rem 0.85rem;
+    color: var(--text-tertiary);
+    cursor: pointer;
+    user-select: none;
+    transition: background 0.2s ease-out, color 0.2s ease-out;
+  }
+  .opt:hover {
+    color: var(--text-secondary);
+  }
+  .opt[aria-pressed='true'] {
+    background: var(--text-primary);
+    color: var(--bg);
+  }
+  .opt:focus-visible {
+    outline: 1.5px dashed var(--text-tertiary);
+    outline-offset: -3px;
+  }
+
+  .readout {
+    font-size: var(--font-size-s);
+    color: var(--text-secondary);
+    min-height: 1.4rem;
+    flex: 1 1 auto;
+    text-align: right;
+  }
+  .ro-idle {
+    color: var(--text-tertiary);
+  }
+  .ro-term {
+    font-family: var(--mono);
+    color: var(--text-primary);
+  }
+  .ro-band {
+    font-family: var(--mono);
+    color: var(--text-primary);
+    background: var(--mark);
+    padding: 0.05em 0.4em;
+    border-radius: 4px;
+    margin-left: 0.5rem;
+  }
+  .ro-hit {
+    color: var(--text-tertiary);
+    margin-left: 0.5rem;
+  }
+
+  /* ---- matrix ---- */
+  .scroll {
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+  .grid {
+    display: grid;
+    gap: 3px;
+    min-width: 30rem;
+  }
+  .colhead {
+    font-family: var(--mono);
+    font-size: var(--font-size-s);
+    letter-spacing: var(--spacing-s);
+    color: var(--text-secondary);
+    text-align: center;
+    padding-bottom: 0.35rem;
+  }
+  .rowhead {
+    font-family: var(--mono);
+    font-size: var(--font-size-s);
+    letter-spacing: var(--spacing-s);
+    color: var(--text-secondary);
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding-right: 0.6rem;
+    text-align: right;
+  }
+
+  .cell {
+    height: var(--cell);
+    border-radius: 4px;
+    position: relative;
+    cursor: pointer;
+    border: 1px solid var(--border);
+    transition: background 0.45s cubic-bezier(0.16, 1, 0.3, 1), transform 0.18s ease-out,
+      box-shadow 0.18s ease-out;
+  }
+  .cell[data-bin='0'] { background: var(--b0); }
+  .cell[data-bin='1'] { background: var(--b1); }
+  .cell[data-bin='2'] { background: var(--b2); }
+  .cell[data-bin='3'] { background: var(--b3); }
+  .cell[data-bin='4'] { background: var(--b4); }
+
+  .cell[data-match]::before {
+    content: '';
+    position: absolute;
+    right: 4px;
+    top: 4px;
+    width: 5px;
+    height: 5px;
+    border-top: 1.5px solid var(--text-tertiary);
+    border-right: 1.5px solid var(--text-tertiary);
+    opacity: 0.85;
+  }
+
+  .cell[data-active] {
+    transform: scale(1.08);
+    z-index: 1;
+    background: var(--mark);
+    box-shadow: 0 0 0 2px var(--text-primary);
+  }
+  .cell:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px var(--text-primary);
+  }
+
+  /* ---- legend + caption ---- */
+  .legend {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    margin-top: 0.9rem;
+  }
+  .lg-label {
+    font-size: var(--font-size-s);
+    color: var(--text-tertiary);
+    margin: 0 0.4rem;
+  }
+  .sw {
+    width: 1.1rem;
+    height: 0.7rem;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+  }
+  .sw.bin-0 { background: var(--b0); }
+  .sw.bin-1 { background: var(--b1); }
+  .sw.bin-2 { background: var(--b2); }
+  .sw.bin-3 { background: var(--b3); }
+  .sw.bin-4 { background: var(--b4); }
+
+  figcaption {
+    margin-top: 0.9rem;
+    font-size: var(--font-size-s);
+    line-height: 1.5;
+    color: var(--text-tertiary);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .cell { transition: none; }
+    .cell[data-active] { transform: none; }
+  }
+</style>
+
+<script is:inline>
+  (function () {
+    const bandLabel = ['< 0.2', '0.2 – 0.4', '0.4 – 0.6', '0.6 – 0.8', '> 0.8']
+    function setup() {
+      document.querySelectorAll('[data-hm]:not([data-ready])').forEach((fig) => {
+        fig.setAttribute('data-ready', '')
+        const grid = fig.querySelector('[data-grid], .grid')
+        const readout = fig.querySelector('[data-readout]')
+        const opts = Array.from(fig.querySelectorAll('[data-mode]'))
+        const cells = Array.from(fig.querySelectorAll('.cell'))
+        let mode = 'pre'
+
+        function paint() {
+          cells.forEach((d) => {
+            d.dataset.bin = mode === 'post' ? d.dataset.post : d.dataset.pre
+          })
+        }
+        const idle = () => {
+          readout.innerHTML = `<span class="ro-idle">hover or focus a cell — intensity means similarity</span>`
+        }
+        function show(d) {
+          readout.innerHTML =
+            `<span class="ro-term">${d.dataset.term}</span> &rarr; <span class="ro-class">${d.dataset.class}</span>` +
+            `<span class="ro-band">${bandLabel[+d.dataset.bin]}</span>` +
+            (d.hasAttribute('data-match') ? `<span class="ro-hit">correct class</span>` : '')
+        }
+        cells.forEach((d) => {
+          const on = () => {
+            d.setAttribute('data-active', '')
+            show(d)
+          }
+          const off = () => {
+            d.removeAttribute('data-active')
+            idle()
+          }
+          d.addEventListener('pointerenter', on)
+          d.addEventListener('focus', on)
+          d.addEventListener('pointerleave', off)
+          d.addEventListener('blur', off)
+        })
+        opts.forEach((o) => {
+          const set = () => {
+            mode = o.dataset.mode
+            opts.forEach((x) => x.setAttribute('aria-pressed', String(x === o)))
+            paint()
+            idle()
+          }
+          o.addEventListener('click', set)
+          o.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault()
+              set()
+            }
+          })
+        })
+      })
+    }
+    setup()
+    document.addEventListener('astro:page-load', setup)
+  })()
+</script>

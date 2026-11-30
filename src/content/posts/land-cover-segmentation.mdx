@@ -1,0 +1,66 @@
+---
+title: 'Land Cover Segmentation Playground'
+description: >-
+  An interactive demo of the language-driven VLM applied to land use and land
+  cover (LULC) segmentation on satellite imagery.
+draft: false
+logType: playground
+tags:
+  - Vision language model
+  - Remote sensing
+  - Land cover classification
+publishDate: 2026-06-01
+---
+
+# 🛰️ VLM Satellite Segmentation — Live Demo
+
+**Segment objects and regions in satellite imagery using plain-text prompts — powered by a Vision-Language Model (VLM).**
+
+Upload (or pick) a satellite image and describe what you want to find in natural language — _"rivers"_, _"cropland"_, _"buildings"_, _"burned area"_ — and the model returns a segmentation mask of the matching regions, overlaid on the imagery so you can see exactly what was detected.
+
+The **interactive demo is embedded below**. Try it right here, or 👉 **[click to know more and open the full app in a new tab →](https://vlmsatellitesegmentation-hktm3u6yygaeh4hohbjdnb.streamlit.app/)**
+
+---
+
+<iframe
+  src="https://vlmsatellitesegmentation-hktm3u6yygaeh4hohbjdnb.streamlit.app/"
+  width="100%"
+  height="800"
+  style="border:1px solid var(--border); border-radius:8px;"
+  title="VLM Satellite Segmentation Demo"
+  loading="lazy"
+  allow="fullscreen"
+></iframe>
+
+<div align="center">
+
+👉 **[🚀 Know more — open the app on Streamlit →](https://vlmsatellitesegmentation-hktm3u6yygaeh4hohbjdnb.streamlit.app/)**
+
+[![🚀 Live Demo](https://img.shields.io/badge/%F0%9F%9A%80_Live_Demo-Streamlit-red?style=for-the-badge)](https://vlmsatellitesegmentation-hktm3u6yygaeh4hohbjdnb.streamlit.app/)
+
+</div>
+
+---
+
+## ✨ What you can do
+
+- 🔼 Upload your own satellite image, or use a built-in sample
+- 💬 Type a text prompt for the target you want to segment (no training or fine-tuning needed)
+- 🎨 View the predicted segmentation mask as an overlay on the original image
+- ⚙️ Adjust prompt / display settings interactively
+
+## 🧠 How it works
+
+The demo connects a **Vision-Language Model** with a segmentation model: your text prompt is encoded and matched against image regions, producing a pixel-level mask of the requested class. Everything runs interactively in the browser — no GPU required on your side.
+
+## 🖥️ Tech stack
+
+`Python` · `Streamlit` · `Vision-Language Models` · `Segmentation Models` · `GDAL / rasterio`
+
+---
+
+<div align="center">
+
+Built with ❤️ — **Open source** · [Source code](https://github.com/leamandeep/vlm_satellite_segmentation) · [Report an issue](https://github.com/leamandeep/vlm_satellite_segmentation)
+
+</div>

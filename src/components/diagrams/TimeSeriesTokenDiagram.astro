@@ -1,0 +1,391 @@
+---
+/**
+ * Time-step → token diagram for the crop-annotation post.
+ *
+ * A Jan→Dec seasonal series where every monthly time-step quantizes to one
+ * discrete token. Hover / focus / tap a month to see what that step resolves
+ * to and why — the cloud-gapped months fall back to Sentinel-1, so they still
+ * yield a token. Resting state is fully monochrome; the single teal accent
+ * fires only on the active month (see DESIGN.md — The One Drop of Color Rule).
+ *
+ * Cloud pattern and token ids are illustrative of the method, not measured
+ * output. With JS off the whole figure still reads; only the per-month note
+ * needs interaction.
+ */
+
+type Month = { m: string; opt: 'full' | 'half' | 'empty'; token: string; note: string }
+
+const months: Month[] = [
+  {
+    m: 'jan',
+    opt: 'full',
+    token: '04',
+    note: 'Dry-season (rabi) crop under clear skies — optical and SAR agree, so the month resolves to a confident token.'
+  },
+  {
+    m: 'feb',
+    opt: 'full',
+    token: '07',
+    note: 'Peak rabi vigour, cloud-free — one of the strongest optical months of the whole year.'
+  },
+  { m: 'mar', opt: 'full', token: '07', note: 'Rabi still green. Full optical coverage feeds the token directly.' },
+  { m: 'apr', opt: 'full', token: '1c', note: 'Late-season senescence. Optical and SAR both clean.' },
+  {
+    m: 'may',
+    opt: 'half',
+    token: '1f',
+    note: 'Pre-monsoon haze. The token holds, but optical quality begins to slip.'
+  },
+  {
+    m: 'jun',
+    opt: 'empty',
+    token: '2a',
+    note: 'Monsoon onset — optical mostly clouded out. The token falls back to cloud-penetrating Sentinel-1.'
+  },
+  {
+    m: 'jul',
+    opt: 'empty',
+    token: '2a',
+    note: 'Deep monsoon. Optical gaps; SAR carries the signal, so the month still yields a token.'
+  },
+  {
+    m: 'aug',
+    opt: 'empty',
+    token: '33',
+    note: 'Persistent cloud. No usable optical — this month’s token is SAR-only.'
+  },
+  { m: 'sep', opt: 'half', token: '3a', note: 'Monsoon retreats. Partial optical returns and confirms SAR.' },
+  { m: 'oct', opt: 'full', token: '41', note: 'Post-monsoon clear. Optical and SAR realign after the gap.' },
+  { m: 'nov', opt: 'full', token: '46', note: 'Rabi sowing under clear skies — full coverage again.' },
+  { m: 'dec', opt: 'full', token: '4d', note: 'Early rabi. Clean optical and SAR close the annual token.' }
+]
+---
+
+<figure
+  class="tsd"
+  data-tsd
+  aria-label="Each monthly time-step of a satellite series quantizes to one discrete token, from January to December"
+>
+  <div class="readout">
+    <div class="hint" data-hint>hover a month — it quantizes to one token above</div>
+    <div class="callout" data-callout role="status" aria-live="polite" hidden>
+      <span class="callout-month" data-c-month></span>
+      <span class="callout-token" data-c-token></span>
+      <p class="callout-note" data-c-note></p>
+    </div>
+  </div>
+
+  <div class="scroller" tabindex="0" aria-label="Seasonal timeline, January to December">
+    <div class="months">
+      {
+        months.map((mo) => (
+          <div
+            class="col"
+            data-col
+            role="button"
+            tabindex="0"
+            data-month={mo.m}
+            data-token={mo.token}
+            data-note={mo.note}
+          >
+            <span class="obs" aria-hidden="true">
+              <span class={`pip s2 ${mo.opt}`} />
+              <span class="pip s1" />
+            </span>
+            <span class="chip" aria-hidden="true">
+              {mo.token}
+            </span>
+            <span class="mlab">{mo.m}</span>
+            <span class="sr-only">{`${mo.m}: token ${mo.token}. ${mo.note}`}</span>
+          </div>
+        ))
+      }
+    </div>
+  </div>
+
+  <div class="legend">
+    <span class="lg"><span class="pip s2 full"></span> optical (Sentinel-2) clear</span>
+    <span class="lg"><span class="pip s2 half"></span> partial / haze</span>
+    <span class="lg"><span class="pip s2 empty"></span> clouded — SAR fallback</span>
+    <span class="lg"><span class="pip s1"></span> radar (Sentinel-1)</span>
+  </div>
+
+  <figcaption>
+    A schematic of per-month tokenization: every time-step, with or without cloud-free optical, resolves to a single
+    discrete token. Cloud pattern and token ids are illustrative of the method, not measured output.
+  </figcaption>
+</figure>
+
+<script is:inline>
+  function setupTsd() {
+    const figs = document.querySelectorAll('[data-tsd]:not([data-ready])')
+    figs.forEach((fig) => {
+      fig.setAttribute('data-ready', '')
+      const readout = fig.querySelector('.readout')
+      const callout = fig.querySelector('[data-callout]')
+      const hint = fig.querySelector('[data-hint]')
+      const cMonth = fig.querySelector('[data-c-month]')
+      const cToken = fig.querySelector('[data-c-token]')
+      const cNote = fig.querySelector('[data-c-note]')
+      const cols = Array.from(fig.querySelectorAll('[data-col]'))
+      let pinned = null
+
+      function show(col) {
+        cols.forEach((c) => c.toggleAttribute('data-active', c === col))
+        cMonth.textContent = col.dataset.month
+        cToken.textContent = col.dataset.token
+        cNote.textContent = col.dataset.note
+        callout.hidden = false
+        if (hint) hint.hidden = true
+
+        const rRect = readout.getBoundingClientRect()
+        const cRect = col.getBoundingClientRect()
+        let x = cRect.left + cRect.width / 2 - rRect.left
+        const half = callout.offsetWidth / 2
+        x = Math.max(half + 4, Math.min(rRect.width - half - 4, x))
+        callout.style.setProperty('--x', x + 'px')
+      }
+      function hide() {
+        if (pinned) return
+        cols.forEach((c) => c.removeAttribute('data-active'))
+        callout.hidden = true
+        if (hint) hint.hidden = false
+      }
+
+      cols.forEach((col) => {
+        const activate = () => {
+          pinned = pinned === col ? null : col
+          if (pinned) show(col)
+          else hide()
+        }
+        col.addEventListener('pointerenter', () => show(col))
+        col.addEventListener('focus', () => show(col))
+        col.addEventListener('pointerleave', () => {
+          if (pinned !== col) hide()
+        })
+        col.addEventListener('blur', () => {
+          if (pinned !== col) hide()
+        })
+        col.addEventListener('click', activate)
+        col.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            activate()
+          }
+        })
+      })
+      // Default: reveal the first month so the readout is not empty on load.
+      show(cols[0])
+      pinned = cols[0]
+    })
+  }
+  setupTsd()
+  document.addEventListener('astro:page-load', setupTsd)
+</script>
+
+<style>
+  .tsd {
+    --pad: 1.1rem;
+    margin: 3em 0;
+    text-align: start;
+  }
+
+  /* ---- top readout: reserved band so the figure never shifts ---- */
+  .readout {
+    position: relative;
+    min-height: 5.5rem;
+    padding: 0.75rem var(--pad);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
+    backdrop-filter: blur(10px);
+    margin-bottom: 0.9rem;
+  }
+
+  .hint {
+    font-family: var(--mono);
+    font-size: var(--font-size-s);
+    color: var(--text-tertiary);
+    letter-spacing: var(--spacing-s);
+  }
+
+  .callout {
+    position: absolute;
+    left: var(--x, 1.25rem);
+    top: 0.75rem;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: min(22rem, calc(100% - 2 * var(--pad)));
+    transition: opacity 0.2s ease;
+  }
+  .callout[hidden] {
+    display: none;
+  }
+
+  .callout-month {
+    font-family: var(--mono);
+    font-size: var(--font-size-s);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-secondary);
+  }
+  .callout-token {
+    font-family: var(--mono);
+    font-size: var(--font-size-s);
+    color: var(--text-primary);
+    background: var(--mark);
+    padding: 0.05em 0.4em;
+    border-radius: 4px;
+    margin-left: 0.5rem;
+  }
+  .callout-note {
+    margin: 0.35rem 0 0;
+    font-size: var(--font-size-m);
+    line-height: 1.5;
+    color: var(--text-primary);
+  }
+
+  /* ---- months ---- */
+  .scroller {
+    overflow-x: auto;
+    scrollbar-width: thin;
+    padding-bottom: 0.25rem;
+  }
+  .scroller:focus-visible {
+    outline: 1.5px dashed var(--text-tertiary);
+    outline-offset: 3px;
+    border-radius: 6px;
+  }
+
+  .months {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 0.3rem;
+    /* 29rem keeps the twelve months readable; below that the track gives way to
+       its container so a narrow phone scrolls the page, not just the timeline. */
+    min-width: min(29rem, 100%);
+    padding-top: 1.1rem; /* room above chips for the active state */
+    border-top: 1px solid var(--border);
+  }
+
+  .col {
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.5rem 0.25rem 0.4rem;
+    border-radius: 8px;
+    transition: background 0.2s ease-out;
+  }
+  .col:hover {
+    background: var(--astro-code-background);
+  }
+  .col:focus-visible {
+    outline: 1.5px dashed var(--text-tertiary);
+    outline-offset: 1px;
+  }
+
+  .obs {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    align-items: center;
+  }
+  .pip {
+    display: block;
+  }
+  .pip.s2 {
+    width: 12px;
+    height: 12px;
+    border-radius: 4px;
+    position: relative;
+    overflow: hidden;
+    background: var(--text-secondary);
+  }
+  .pip.s2.half {
+    background: linear-gradient(to top, var(--text-secondary) 50%, transparent 50%);
+    box-shadow: inset 0 0 0 1px var(--text-tertiary);
+  }
+  .pip.s2.empty {
+    background: none;
+    border: 1px dashed var(--text-tertiary);
+  }
+  .pip.s1 {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--text-tertiary);
+  }
+
+  .chip {
+    font-family: var(--mono);
+    font-size: var(--font-size-s);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-secondary);
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 0.15rem 0.3rem;
+    transition:
+      color 0.2s ease-out,
+      background 0.2s ease-out,
+      border-color 0.2s ease-out,
+      transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .mlab {
+    font-family: var(--mono);
+    font-size: var(--font-size-s);
+    letter-spacing: var(--spacing-s);
+    color: var(--text-tertiary);
+    transition: color 0.2s ease-out;
+  }
+
+  /* active = the one moment of color on the page */
+  .col[data-active] .chip {
+    color: var(--text-primary);
+    background: var(--mark);
+    border-color: color-mix(in srgb, var(--mark) 70%, var(--text-primary));
+    transform: translateY(-2px);
+  }
+  .col[data-active] .mlab {
+    color: var(--text-primary);
+  }
+
+  /* ---- legend + caption ---- */
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 1.1rem;
+    margin-top: 0.9rem;
+    padding-top: 0.8rem;
+  }
+  .lg {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: var(--font-size-s);
+    color: var(--text-secondary);
+  }
+
+  figcaption {
+    margin-top: 0.9rem;
+    font-size: var(--font-size-s);
+    line-height: 1.5;
+    color: var(--text-tertiary);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .callout,
+    .chip,
+    .col,
+    .mlab {
+      transition: none;
+    }
+    .col[data-active] .chip {
+      transform: none;
+    }
+  }
+</style>

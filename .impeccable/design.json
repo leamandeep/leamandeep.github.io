@@ -1,0 +1,118 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-06-01T00:00:00.000Z",
+  "title": "Design System: Aman Deep — ML × Earth Observation",
+  "extensions": {
+    "colorMeta": {
+      "false-color": { "role": "primary", "displayName": "False Color", "canonical": "#cdf0e6", "tonalRamp": ["#0e2822", "#173a33", "#214a42", "#33645b", "#52897f", "#82b5ab", "#adddd3", "#e7f8f4"] },
+      "false-color-dark": { "role": "primary", "displayName": "False Color (dark)", "canonical": "#2f4a44" },
+      "paper": { "role": "neutral", "displayName": "Paper", "canonical": "#f6f6f4" },
+      "ink": { "role": "neutral", "displayName": "Ink", "canonical": "#111111" },
+      "graphite": { "role": "neutral", "displayName": "Graphite", "canonical": "#5d5d5c" },
+      "fog": { "role": "neutral", "displayName": "Fog", "canonical": "#8c8c8a" },
+      "hairline": { "role": "neutral", "displayName": "Hairline", "canonical": "#e4e3df" },
+      "code": { "role": "neutral", "displayName": "Code Surface", "canonical": "#efeee9" },
+      "charcoal": { "role": "neutral", "displayName": "Charcoal", "canonical": "#1b1b1b" },
+      "chalk": { "role": "neutral", "displayName": "Chalk", "canonical": "#ededeb" },
+      "ash": { "role": "neutral", "displayName": "Ash", "canonical": "#a3a3a0" },
+      "shadow-line": { "role": "neutral", "displayName": "Shadow Line", "canonical": "#343433" },
+      "code-dark": { "role": "neutral", "displayName": "Code Surface (dark)", "canonical": "#262625" }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Page headings and post titles; the single size ceiling at 1.5rem, lowercase for page headings." },
+      "card": { "displayName": "Card", "purpose": "Index-card titles (--font-size-card 1.1875rem), one step below Display." },
+      "body": { "displayName": "Body", "purpose": "All prose, in soft gray (not full ink), measure clamped near 42rem." },
+      "row": { "displayName": "Row", "purpose": "The shared 15px list-row metric (title in lists and accordion headers)." },
+      "label": { "displayName": "Label / Mono", "purpose": "Geist Mono for dates, counts, tags, code — data only. Tabular numerals." }
+    },
+    "shadows": [],
+    "elevation": "Flat. No box-shadows anywhere. Depth = soft gradient backdrop + hairline borders; backdrop-blur reserved for overlays (image viewer, code-copy) only. Dark mode adds a subtle SVG-noise grain; light mode stays clean.",
+    "motion": [
+      { "name": "ease-out-quick", "value": "0.15s ease-out", "purpose": "Default state transitions (color, opacity, background)." },
+      { "name": "ease-standard", "value": "0.35s ease", "purpose": "Theme crossfade of backdrop and text color." },
+      { "name": "title-nudge", "value": "cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "The one authored moment: the subtle title transform on list-row hover." }
+    ],
+    "grain": {
+      "scope": "dark-only",
+      "technique": "SVG feTurbulence (fractalNoise, baseFrequency 0.82, numOctaves 4) as a fixed full-screen body::before, mix-blend-mode: overlay, opacity 0.12, gated by html.dark.",
+      "purpose": "A fine matte texture on the charcoal backdrop; light mode has none."
+    },
+    "breakpoints": [
+      { "name": "md", "value": "768px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Text Highlight",
+      "kind": "custom",
+      "refersTo": "highlight-light",
+      "description": "The only chromatic element in the system — a teal wash behind an emphasized phrase inside prose.",
+      "html": "<p class=\"ds-prose\">Satellites leave a stream of pixels; <mark class=\"ds-mark\">most go unread.</mark> I teach machines to listen.</p>",
+      "css": ".ds-prose { font-family: Geist, sans-serif; font-size: 1rem; line-height: 1.75; color: var(--graphite, #5d5d5c); margin: 0; } .ds-mark { color: inherit; background: var(--mark, #cdf0e6); padding: 0.05em 0.15em; border-radius: 2px; } html.dark .ds-prose { color: var(--ash, #a3a3a0); }"
+    },
+    {
+      "name": "Tag Pill",
+      "kind": "chip",
+      "refersTo": "tag-pill",
+      "description": "Topic tag. Code-surface fill, hairline border, Geist Mono label; text + border warm on hover.",
+      "html": "<a class=\"ds-tag\" href=\"#\">remote sensing</a>",
+      "css": ".ds-tag { display: inline-flex; align-items: center; padding: 0.25em 0.75em; font-family: 'Geist Mono', monospace; font-size: 0.8125rem; color: var(--graphite, #5d5d5c); background-color: var(--code-bg, #efeee9); border: 2px solid var(--border, #e4e3df); border-radius: 9999px; text-decoration: none; line-height: 1.4; transition: color .2s ease-out, border-color .2s ease-out, background-color .2s ease-out; } .ds-tag:hover { color: var(--text-primary, #111); border-color: var(--text-tertiary, #8c8c8a); }"
+    },
+    {
+      "name": "Post List Row",
+      "kind": "card",
+      "refersTo": "post-list-row",
+      "description": "Title-left / date-right row on a baseline grid. Sibling rows dim on list hover; the hovered title carries a single spring nudge. No dividers.",
+      "html": "<div class=\"ds-list\"><a class=\"ds-row\"><span class=\"ds-title\">Rethinking Crop Annotation Through Representation Learning</span><span class=\"ds-meta\">08</span></a><a class=\"ds-row\"><span class=\"ds-title\">Language Meets Remote Sensing</span><span class=\"ds-meta\">02</span></a></div>",
+      "css": ".ds-list { font-family: Geist, sans-serif; display: flex; flex-direction: column; gap: 1.25rem; } .ds-row { display: grid; grid-template-columns: minmax(0,1fr) 2.5rem; column-gap: 1rem; align-items: baseline; color: var(--text-primary, #111); text-decoration: none; transition: opacity .15s ease-out; } .ds-title { font-size: var(--font-size-row, 0.9375rem); font-weight: 400; transition: transform .35s cubic-bezier(0.16,1,0.3,1); } .ds-meta { font-family: 'Geist Mono', monospace; font-size: 0.8125rem; color: var(--graphite, #5d5d5c); opacity: .75; text-align: right; font-variant-numeric: tabular-nums; } .ds-list:hover .ds-row { opacity: .4; } .ds-list .ds-row:hover { opacity: 1; } .ds-list .ds-row:hover .ds-title { transform: translateX(2px); }"
+    },
+    {
+      "name": "Page Heading",
+      "kind": "custom",
+      "refersTo": "display",
+      "description": "The largest size in the system (1.5rem), weight 500, lowercase, on /work, /writing, /demo.",
+      "html": "<h1 class=\"ds-page-heading\">work</h1>",
+      "css": ".ds-page-heading { font-family: Geist, sans-serif; font-size: var(--font-size-xl, 1.5rem); font-weight: 500; line-height: 1.3; letter-spacing: -0.01em; color: var(--text-primary, #111); margin: 0; }"
+    },
+    {
+      "name": "Prose Link",
+      "kind": "custom",
+      "refersTo": "link",
+      "description": "Always underlined; underline is Fog at rest and shifts to Ink on hover. Underline links replace button chrome site-wide.",
+      "html": "<p class=\"ds-prose2\">See the <a class=\"ds-link\" href=\"#\">source code</a> for details.</p>",
+      "css": ".ds-prose2 { font-family: Geist, sans-serif; font-size: 1rem; line-height: 1.75; color: var(--graphite, #5d5d5c); margin: 0; } .ds-link { color: var(--text-primary, #111); text-decoration: underline; text-decoration-color: var(--text-tertiary, #8c8c8a); transition: text-decoration-color .2s ease-out; } .ds-link:hover { text-decoration-color: var(--text-primary, #111); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Quiet Instrument",
+    "overview": "This site behaves like a calibrated reading device for a remote-sensing scientist's work. The interface recedes — a near-monochrome field of paper-and-ink grays, generous whitespace, and a single hairline border doing the work that boxes and shadows usually do. Hierarchy comes from weight and spacing, not from size jumps or color, so a hiring manager or remote-sensing professional can scan work / reading / demo in seconds and reach out without friction. The one place the system turns chromatic is a cool-teal text highlight (False Color) — a deliberate, rare signal reserved for emphasis inside prose. Light mode stays crisp and clean; dark mode adds a fine grain that gives the charcoal field a matte feel without clutter.",
+    "keyCharacteristics": [
+      "Monochrome paper-and-ink; the only color is the teal highlight.",
+      "Hierarchy from weight (500) + spacing, never from size steps or dividers.",
+      "Flat by default — depth from a soft gradient backdrop, never from box-shadows.",
+      "Dark mode carries a subtle grain; light mode stays clean.",
+      "Body text sits in soft gray; headings, links, and emphasis pop back to full ink."
+    ],
+    "rules": [
+      { "name": "The One Drop of Color Rule", "body": "False-Color teal appears only as the inline text highlight — ≤1 moment per screen. Its power is scarcity.", "section": "colors" },
+      { "name": "The Gray-Body Rule", "body": "Prose body text is graphite/ash, not full ink. Full ink is reserved for headings, links, and strong.", "section": "colors" },
+      { "name": "The Hierarchy-From-Weight Rule", "body": "Emphasis comes from weight (400 to 500) and spacing, not from growing the type. Bold is 500, never 700.", "section": "typography" },
+      { "name": "The Flat-By-Default Rule", "body": "Surfaces carry no shadow. Depth comes from the backdrop wash, a hairline border, or blur for overlays only.", "section": "elevation" }
+    ],
+    "dos": [
+      "Keep hierarchy in weight (400 to 500) and spacing; Display caps at 1.5rem.",
+      "Reserve False-Color teal for the inline text highlight only.",
+      "Convey edges with a hairline border, not shadows or filled boxes.",
+      "Use Geist Mono only for data: dates, counts, tags, code.",
+      "Keep light mode grain-free and dark-mode grain subtle (~12%, overlay blend).",
+      "Preserve the work / reading / demo split and the 15px row density token."
+    ],
+    "donts": [
+      "Don't add box-shadows, component gradients, gradient text, or a one-sided accent border.",
+      "Don't use 700 weight or a 'big subtitle' — that jump is a costume this system rejects.",
+      "Don't use teal for buttons, links, fills, or headers; it is highlight-only.",
+      "Don't add grain to light mode or make dark grain heavy enough to read as dirt.",
+      "Don't replace the dashed focus ring with a solid glow, or underline links with buttons."
+    ]
+  }
+}

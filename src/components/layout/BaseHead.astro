@@ -7,14 +7,7 @@ import katexCssUrl from 'katex/dist/katex.min.css?url'
 
 const canonicalURL = new URL(Astro.url.pathname, Astro.site)
 
-const {
-  title,
-  description,
-  ogImage,
-  keywords,
-  ogType = 'website',
-  jsonLd
-} = Astro.props as BaseHeadProps
+const { title, description, ogImage, keywords, ogType = 'website', jsonLd } = Astro.props as BaseHeadProps
 const imageUrl = ogImage ? new URL(ogImage, Astro.site) : new URL('/og/earth-africa-solid.png', Astro.url)
 ---
 
@@ -60,12 +53,20 @@ const imageUrl = ogImage ? new URL(ogImage, Astro.site) : new URL('/og/earth-afr
 <meta name="twitter:image" content={imageUrl} />
 <meta name="twitter:image:alt" content={title} />
 
-{jsonLd && (
-  <>
-    {Array.isArray(jsonLd)
-      ? jsonLd.map((entry) => <script type="application/ld+json" is:inline set:html={JSON.stringify(entry)} />)
-      : <script type="application/ld+json" is:inline set:html={JSON.stringify(jsonLd)} />}
-  </>
-)}
+{
+  jsonLd && (
+    <>
+      {Array.isArray(jsonLd) ? (
+        jsonLd.map((entry) => <script type="application/ld+json" is:inline set:html={JSON.stringify(entry)} />)
+      ) : (
+        <script type="application/ld+json" is:inline set:html={JSON.stringify(jsonLd)} />
+      )}
+    </>
+  )
+}
 
-<link rel="stylesheet" type="text/css" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.1/src/regular/style.css">
+<link
+  rel="stylesheet"
+  type="text/css"
+  href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.1/src/regular/style.css"
+/>

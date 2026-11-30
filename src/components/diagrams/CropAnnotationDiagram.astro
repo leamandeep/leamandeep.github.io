@@ -1,0 +1,261 @@
+---
+/**
+ * Crop annotation framework, drawn as a stepped build-up.
+ * Five layers, five captions — the frame comes from ui/Diagram.astro.
+ */
+import Diagram, { type DiagramStep } from '@/components/ui/Diagram.astro'
+
+const steps: DiagramStep[] = [
+  {
+    heading: 'two satellites, one season',
+    body: 'Sentinel-2 gives a monthly optical composite, but clouds leave gaps in it. Sentinel-1 sees through weather, so its timeline stays whole.'
+  },
+  {
+    heading: 'a temporal encoder',
+    body: 'One model reads both streams across the growing season and compresses them into a single embedding per field.'
+  },
+  {
+    heading: 'signatures cluster on their own',
+    body: 'No thresholds, no hand-written rules. Paddy, wheat and maize separate because their seasonal curves are similar within a class.'
+  },
+  {
+    heading: 'where it goes wrong',
+    body: 'Winter and monsoon paddy are the same crop with two different curves, so some samples land between clusters. Grouping is a first draft, not an answer.'
+  },
+  {
+    heading: 'corrections go back in',
+    body: 'A reviewer labels a handful of samples per region. Those examples fine-tune the encoder, and the next pass needs fewer corrections.'
+  }
+]
+---
+
+<Diagram label="How learned representations reduce crop annotation effort" steps={steps}>
+  <svg viewBox="0 0 640 210" role="img" aria-labelledby="ca-title" xmlns="http://www.w3.org/2000/svg">
+    <title id="ca-title">
+      Satellite time series encoded into embeddings, clustered, corrected by a reviewer, and fed back to the encoder
+    </title>
+
+    <defs>
+      <marker
+        id="ca-arrow"
+        viewBox="0 0 8 8"
+        refX="7"
+        refY="4"
+        markerWidth="8"
+        markerHeight="8"
+        markerUnits="userSpaceOnUse"
+        orient="auto-start-reverse"
+      >
+        <path class="arrow" d="M0.5 0.8 L7 4 L0.5 7.2 Z"></path>
+      </marker>
+    </defs>
+
+    <!-- 01 · inputs -->
+    <g data-layer="1">
+      <rect class="frame" x="6" y="26" width="152" height="92" rx="9"></rect>
+      <text class="mono" x="18" y="44">sentinel-2 · optical</text>
+      <rect class="cell" x="18" y="52" width="8" height="8" rx="2"></rect>
+      <rect class="cell" x="28.5" y="52" width="8" height="8" rx="2"></rect>
+      <rect class="cell" x="39" y="52" width="8" height="8" rx="2"></rect>
+      <rect class="cell" x="49.5" y="52" width="8" height="8" rx="2"></rect>
+      <rect class="cell-gap" x="60" y="52" width="8" height="8" rx="2"></rect>
+      <rect class="cell" x="70.5" y="52" width="8" height="8" rx="2"></rect>
+      <rect class="cell" x="81" y="52" width="8" height="8" rx="2"></rect>
+      <rect class="cell" x="91.5" y="52" width="8" height="8" rx="2"></rect>
+      <rect class="cell-gap" x="102" y="52" width="8" height="8" rx="2"></rect>
+      <rect class="cell" x="112.5" y="52" width="8" height="8" rx="2"></rect>
+      <rect class="cell" x="123" y="52" width="8" height="8" rx="2"></rect>
+      <rect class="cell" x="133.5" y="52" width="8" height="8" rx="2"></rect>
+      <text class="mono" x="18" y="80">sentinel-1 · sar</text>
+      <rect class="cell-sar" x="18" y="88" width="8" height="8" rx="2"></rect>
+      <rect class="cell-sar" x="28.5" y="88" width="8" height="8" rx="2"></rect>
+      <rect class="cell-sar" x="39" y="88" width="8" height="8" rx="2"></rect>
+      <rect class="cell-sar" x="49.5" y="88" width="8" height="8" rx="2"></rect>
+      <rect class="cell-sar" x="60" y="88" width="8" height="8" rx="2"></rect>
+      <rect class="cell-sar" x="70.5" y="88" width="8" height="8" rx="2"></rect>
+      <rect class="cell-sar" x="81" y="88" width="8" height="8" rx="2"></rect>
+      <rect class="cell-sar" x="91.5" y="88" width="8" height="8" rx="2"></rect>
+      <rect class="cell-sar" x="102" y="88" width="8" height="8" rx="2"></rect>
+      <rect class="cell-sar" x="112.5" y="88" width="8" height="8" rx="2"></rect>
+      <rect class="cell-sar" x="123" y="88" width="8" height="8" rx="2"></rect>
+      <rect class="cell-sar" x="133.5" y="88" width="8" height="8" rx="2"></rect>
+      <text class="mono tiny" x="18" y="112">monthly composites, one season</text>
+    </g>
+
+    <!-- 02 · encoder -->
+    <g data-layer="2">
+      <line class="link" x1="162" y1="72" x2="182" y2="72" marker-end="url(#ca-arrow)"></line>
+      <rect class="frame model" x="190" y="48" width="92" height="48" rx="9"></rect>
+      <text class="mono em mid" x="236" y="70">encoder</text>
+      <text class="mono tiny mid" x="236" y="84">temporal</text>
+      <rect class="bar" x="292" y="67" width="3" height="10" rx="1.5"></rect>
+      <rect class="bar" x="298" y="63" width="3" height="18" rx="1.5"></rect>
+      <rect class="bar" x="304" y="68.5" width="3" height="7" rx="1.5"></rect>
+      <rect class="bar" x="310" y="61" width="3" height="22" rx="1.5"></rect>
+      <rect class="bar" x="316" y="65" width="3" height="14" rx="1.5"></rect>
+      <rect class="bar" x="322" y="59" width="3" height="26" rx="1.5"></rect>
+      <rect class="bar" x="328" y="67.5" width="3" height="9" rx="1.5"></rect>
+      <rect class="bar" x="334" y="63.5" width="3" height="17" rx="1.5"></rect>
+      <line class="link" x1="344" y1="72" x2="358" y2="72" marker-end="url(#ca-arrow)"></line>
+    </g>
+
+    <!-- 03 · embedding space -->
+    <g data-layer="3">
+      <rect class="frame" x="366" y="14" width="268" height="132" rx="9"></rect>
+      <text class="mono" x="378" y="32">embedding space</text>
+
+      <ellipse class="cluster" cx="410" cy="80" rx="26" ry="22"></ellipse>
+      <text class="mono tiny mid" x="410" y="116">paddy</text>
+      <circle class="dot" cx="398" cy="72" r="3.2"></circle>
+      <circle class="dot" cx="410" cy="86" r="3.2"></circle>
+      <circle class="dot" cx="420" cy="74" r="3.2"></circle>
+      <circle class="dot" cx="404" cy="92" r="3.2"></circle>
+      <circle class="dot" cx="418" cy="90" r="3.2"></circle>
+      <circle class="dot" cx="403" cy="80" r="3.2"></circle>
+
+      <ellipse class="cluster" cx="494" cy="60" rx="26" ry="21"></ellipse>
+      <text class="mono tiny mid" x="494" y="95">wheat</text>
+      <circle class="dot" cx="484" cy="54" r="3.2"></circle>
+      <circle class="dot" cx="496" cy="66" r="3.2"></circle>
+      <circle class="dot" cx="506" cy="52" r="3.2"></circle>
+      <circle class="dot" cx="490" cy="72" r="3.2"></circle>
+      <circle class="dot" cx="502" cy="62" r="3.2"></circle>
+      <circle class="dot" cx="487" cy="47" r="3.2"></circle>
+
+      <ellipse class="cluster" cx="572" cy="92" rx="26" ry="22"></ellipse>
+      <text class="mono tiny mid" x="572" y="128">maize</text>
+      <circle class="dot" cx="562" cy="86" r="3.2"></circle>
+      <circle class="dot" cx="574" cy="98" r="3.2"></circle>
+      <circle class="dot" cx="584" cy="88" r="3.2"></circle>
+      <circle class="dot" cx="568" cy="104" r="3.2"></circle>
+      <circle class="dot" cx="578" cy="80" r="3.2"></circle>
+      <circle class="dot" cx="561" cy="96" r="3.2"></circle>
+    </g>
+
+    <!-- 04 · the sample that fits nowhere -->
+    <g data-layer="4">
+      <circle class="ring" data-pop="true" cx="452" cy="110" r="11"></circle>
+      <circle class="dot hi" cx="452" cy="110" r="3.6"></circle>
+      <line class="leader" x1="452" y1="123" x2="452" y2="126"></line>
+      <text class="mono tiny mid" x="452" y="136">unplaced sample</text>
+    </g>
+
+    <!-- 05 · human-in-the-loop -->
+    <g data-layer="5">
+      <rect class="frame" x="190" y="160" width="132" height="44" rx="9"></rect>
+      <text class="mono em" x="204" y="178">human review</text>
+      <text class="mono tiny" x="204" y="194">+2 labels / region</text>
+      <line
+        class="link"
+        data-draw="true"
+        style="--draw: 200"
+        x1="524"
+        y1="146"
+        x2="330"
+        y2="182"
+        marker-end="url(#ca-arrow)"></line>
+      <path
+        class="link"
+        data-pulse="true"
+        data-draw="true"
+        style="--draw: 120"
+        d="M188 182 C160 180 164 118 206 101"
+        marker-end="url(#ca-arrow)"></path>
+      <text class="mono" x="104" y="152">fine-tune</text>
+    </g>
+  </svg>
+</Diagram>
+
+<style>
+  /* Geometry uses the site's own tokens, so light and dark stay in step with
+     the rest of the theme — no second palette to keep in sync. */
+  svg {
+    font-family: var(--sans);
+  }
+
+  .frame {
+    fill: var(--astro-code-background);
+    stroke: var(--border);
+    stroke-width: 1.1;
+  }
+
+  .frame.model {
+    stroke: var(--text-secondary);
+  }
+
+  .mono {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    letter-spacing: var(--spacing-s);
+    fill: var(--text-secondary);
+  }
+
+  .mono.tiny {
+    font-size: 9.5px;
+  }
+
+  .mono.em {
+    fill: var(--text-primary);
+    font-weight: var(--font-weight-bold);
+  }
+
+  .mid {
+    text-anchor: middle;
+  }
+
+  .link {
+    stroke: var(--text-tertiary);
+    stroke-width: 1.4;
+  }
+
+  .arrow {
+    fill: var(--text-tertiary);
+  }
+
+  .cell {
+    fill: var(--text-secondary);
+    opacity: 0.55;
+  }
+
+  .cell-sar {
+    fill: var(--text-tertiary);
+    opacity: 0.4;
+  }
+
+  .cell-gap {
+    fill: none;
+    stroke: var(--text-tertiary);
+    stroke-width: 1;
+    stroke-dasharray: 2 2;
+  }
+
+  .bar {
+    fill: var(--text-tertiary);
+  }
+
+  .cluster {
+    fill: none;
+    stroke: var(--border);
+    stroke-width: 1.1;
+    stroke-dasharray: 3 3;
+  }
+
+  .dot {
+    fill: var(--text-tertiary);
+  }
+
+  .dot.hi {
+    fill: var(--text-primary);
+  }
+
+  .ring {
+    fill: none;
+    stroke: var(--text-primary);
+    stroke-width: 1.4;
+  }
+
+  .leader {
+    stroke: var(--text-tertiary);
+    stroke-width: 1;
+  }
+</style>

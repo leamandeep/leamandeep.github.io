@@ -13,9 +13,12 @@ tags:
   - Geospatial datascience
 publishDate: 2026-09-02
 ---
+
+import SimilarityHeatmap from '@/components/diagrams/SimilarityHeatmap.astro'
+
 # Introduction
 
-*In* this Blog, I will discuss the LSeg (Language-driven Semantic Segmentation) paper. In recent years, semantic segmentation has gained significant traction in computer vision. Incorporating natural language adds another layer of complexity—especially when asking a model to predict unseen classes, a key limitation of traditional architectures. LSeg addresses these exact challenges.
+_In_ this Blog, I will discuss the LSeg (Language-driven Semantic Segmentation) paper. In recent years, semantic segmentation has gained significant traction in computer vision. Incorporating natural language adds another layer of complexity—especially when asking a model to predict unseen classes, a key limitation of traditional architectures. LSeg addresses these exact challenges.
 
 While few-shot learning approaches exist, they still require labeled training samples for new classes. In contrast, the authors focus on zero-shot learning. By leveraging language embeddings, LSeg can identify both seen and unseen classes without additional labeled data. Inspired by CLIP’s strong zero-shot capabilities, the authors adapt this concept to dense prediction tasks.
 
@@ -35,16 +38,11 @@ The text encoder embeds $N$ potential labels into a continuous vector space $R^C
 #### **Image Encoder:**
 
 Similar to the text encoder, the image encoder generates a dense embedding vector for every pixel. The authors use Dense Prediction Transformers (DPT) for this component. Given an image of size $H \times W$ and a downsampling factor $s$ <InlineMath expression="\tilde{H} =  \frac{H}{s},   \tilde{W} =  \frac{W}{s}" />\
-&#x20;the model outputs dense feature embeddings of shape   <InlineMath expression="I \in R^{\tilde{H} \times \tilde{W} \times C}" />
-
-
-
-
+&#x20;the model outputs dense feature embeddings of shape <InlineMath expression="I \in R^{\tilde{H} \times \tilde{W} \times C}" />
 
 ![](../../assets/images/posts/language-meets-remote-sensing-applying-vlm-to-land-cover-segmentation/Untitled-2026-03-20-1657.svg)
 
-
-![Lseg's architecture](../../assets/images/posts/language-meets-remote-sensing-applying-vlm-to-land-cover-segmentation/image-dark.svg "dark")
+![Lseg's architecture](../../assets/images/posts/language-meets-remote-sensing-applying-vlm-to-land-cover-segmentation/image-dark.svg 'dark')
 
 #### **Word-Pixel Correlation Tensor:**
 
@@ -59,7 +57,7 @@ T_k \in R^{C \times N}
 "
 />
 
-For  N = 1, embedding size of Image $$I\_ij $$ and Text $T\_K$
+For N = 1, embedding size of Image $$I\_ij $$ and Text $T\_K$
 
 <Math
   expression=" T_k \in R^C 
@@ -86,8 +84,8 @@ During training, LSeg minimizes the standard spatial cross-entropy loss across a
 
 To address memory constraints during training and inference, the authors introduce two spatial-text fusion blocks:
 
-* **DepthwiseBlock:** Applies depthwise convolutions followed by a non-linear activation to efficiently fuse text and image representations.
-* **BottleneckBlock:** Further enhances the depthwise convolutions by incorporating the output of a max-pooling operation over the set of text labels, capturing the most prominent label interactions.
+- **DepthwiseBlock:** Applies depthwise convolutions followed by a non-linear activation to efficiently fuse text and image representations.
+- **BottleneckBlock:** Further enhances the depthwise convolutions by incorporating the output of a max-pooling operation over the set of text labels, capturing the most prominent label interactions.
 
 Finally, a bilinear upsampling block restores the spatial feature maps from <InlineMath expression="\frac{H}{s} \times \frac{W}{s}" /> back to the original image dimensions ($H \times W$), yielding high-resolution pixel-level predictions.
 
@@ -97,29 +95,24 @@ Unlike standard zero-shot setups, my objective was supervised remote sensing seg
 
 **Methodology Highlights:**
 
-* **Decoder Modification:** Kept Prithvi's spatial decoder, removed the default classification head, and added a projection layer to map dense spatial features into the text embedding space. An encoder-only baseline yielded low-resolution, "blobby" segmentations; retaining the decoder restored finer spatial boundary definition.
-* **Pixel-Text Alignment:** Evaluated dot-product similarity between projected spatial features and text embeddings, applying a pixel-wise softmax to derive output class probabilities.
-* **Fine-Tuning:** Trained for \~12 epochs using a 300-image subset of the Prithvi dataset.
-* **Prompt Engineering:** Applied mean centering to neutralize class biases and prompt templating (e.g., *"remote sensing view of \[class]"*) to enrich text feature representations.
+- **Decoder Modification:** Kept Prithvi's spatial decoder, removed the default classification head, and added a projection layer to map dense spatial features into the text embedding space. An encoder-only baseline yielded low-resolution, "blobby" segmentations; retaining the decoder restored finer spatial boundary definition.
+- **Pixel-Text Alignment:** Evaluated dot-product similarity between projected spatial features and text embeddings, applying a pixel-wise softmax to derive output class probabilities.
+- **Fine-Tuning:** Trained for \~12 epochs using a 300-image subset of the Prithvi dataset.
+- **Prompt Engineering:** Applied mean centering to neutralize class biases and prompt templating (e.g., _"remote sensing view of \[class]"_) to enrich text feature representations.
 
 ### Key Improvements Made
 
-![Pre-mean-centering similarity matrix for prompt vocabulary vs dataset classes](../../assets/images/posts/language-meets-remote-sensing-applying-vlm-to-land-cover-segmentation/image_2.svg)
-![](../../assets/images/posts/language-meets-remote-sensing-applying-vlm-to-land-cover-segmentation/image_2-dark.svg "dark")
+The image below is interactive: toggle **before / after** mean-centering to watch the similarity matrix sharpen onto each correct class. Hover any cell for its exact cosine-similarity band.
 
-**Heatmap matrix showing pre-mean-centering cosine similarity scores between fixed dataset target classes (x-axis) and prompt vocabulary terms (y-axis).**
+<SimilarityHeatmap />
 
-![Post-mean-centering similarity matrix for prompt vocabulary vs dataset classes](../../assets/images/posts/language-meets-remote-sensing-applying-vlm-to-land-cover-segmentation/image_3.svg)
-
-![](../../assets/images/posts/language-meets-remote-sensing-applying-vlm-to-land-cover-segmentation/image_3-dark.svg "dark")
-
-**Heatmap matrix showing post-mean-centering cosine similarity scores between fixed dataset target classes (x-axis) and prompt vocabulary terms (y-axis).**
+**Heatmap matrix showing cosine similarity between fixed dataset target classes (x-axis) and prompt vocabulary terms (y-axis), before and after mean-centering.**
 
 # Limitation
 
 While LSeg provides an elegant baseline for language-guided segmentation, several practical limitations emerged during experimentation on remote sensing data:
 
-1. **Prompt Complexity Ceiling:** The text-image correlation mechanism degrades when exposed to lengthy or multi-attribute text prompts. While basic action prompts (e.g., *"detect water"*) yield clear similarity maps, long-form natural language prompts degrade segmentation precision.
+1. **Prompt Complexity Ceiling:** The text-image correlation mechanism degrades when exposed to lengthy or multi-attribute text prompts. While basic action prompts (e.g., _"detect water"_) yield clear similarity maps, long-form natural language prompts degrade segmentation precision.
 2. **Domain-Specific Vocabulary Drift:** The model's performance drops when encountering out-of-vocabulary spatial features. Satellite imagery presents intricate spatial textures, non-standard orientations, and multi-spectral signals that are far more challenging to align with text embeddings than standard RGB natural images.
 
-> 🔗 Check [demo app](https://vlmsatellitesegmentation-hktm3u6yygaeh4hohbjdnb.streamlit.app/)  and [code](https://github.com/leamandeep/vlm_satellite_segmentation)
+> 🔗 Check the [code](https://github.com/leamandeep/vlm_satellite_segmentation)

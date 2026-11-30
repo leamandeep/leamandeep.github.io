@@ -59,27 +59,31 @@ function metaText(post: CollectionEntry<'posts'>): string {
 }
 ---
 
-<div class="post-log">
-  {
-    groups.map((group) => (
-      <div class="group">
-        {group.label && <h3 class="group-heading">{group.label}</h3>}
-        <ul>
-          {group.posts.map((post) => (
-            <li class={stagger ? 'row-in' : undefined} style={stagger ? `--i: ${rowIndex++}` : undefined}>
-              <a href={`/${post.id}/`}>
-                <span class="title">{post.data.title}</span>
-                <time class="meta" datetime={post.data.publishDate.toISOString().slice(0, 10)}>
-                  {metaText(post)}
-                </time>
-              </a>
-            </li>
-          ))}
-        </ul>
-      </div>
-    ))
-  }
-</div>
+{
+  sorted.length === 0 ? (
+    <p class="empty">nothing here yet</p>
+  ) : (
+    <div class="post-log">
+      {groups.map((group) => (
+        <div class="group">
+          {group.label && <h3 class="group-heading">{group.label}</h3>}
+          <ul>
+            {group.posts.map((post) => (
+              <li class={stagger ? 'row-in' : undefined} style={stagger ? `--i: ${rowIndex++}` : undefined}>
+                <a href={`/${post.id}/`}>
+                  <span class="title">{post.data.title}</span>
+                  <time class="meta" datetime={post.data.publishDate.toISOString().slice(0, 10)}>
+                    {metaText(post)}
+                  </time>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  )
+}
 
 <style>
   .post-log {
@@ -120,29 +124,32 @@ function metaText(post: CollectionEntry<'posts'>): string {
   }
 
   .title {
+    margin: 0;
     min-width: 0;
+    white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    white-space: nowrap;
+    font-size: var(--font-size-row);
+    transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   .meta {
     width: 2.5rem;
+    margin: 0;
     text-align: right;
     font-size: var(--font-size-s);
-    color: var(--text-tertiary);
-    font-variant-numeric: tabular-nums;
+    color: var(--text-secondary);
+    opacity: 0.75;
     white-space: nowrap;
-    margin: 0;
+    letter-spacing: var(--spacing-s);
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: 'tnum' 1;
   }
-  @media (hover: hover) and (pointer: fine) {
-    .post-log:hover a {
-      opacity: 0.4;
-    }
 
-    .post-log:hover a:hover {
-      opacity: 1;
-    }
+  .empty {
+    margin: 0;
+    font-size: var(--font-size-s);
+    color: var(--text-tertiary);
   }
 
   .row-in {
@@ -167,29 +174,6 @@ function metaText(post: CollectionEntry<'posts'>): string {
       color: var(--text-secondary);
       opacity: 1;
     }
-  }
-
-  .title {
-    margin: 0;
-    flex: 1 1 auto;
-    min-width: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    font-size: 0.9375rem;
-    transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
-  }
-
-  .meta {
-    font-size: var(--font-size-s);
-    margin: 0;
-    color: var(--text-secondary);
-    opacity: 0.75;
-    flex-shrink: 0;
-    white-space: nowrap;
-    letter-spacing: var(--spacing-s);
-    font-variant-numeric: tabular-nums;
-    font-feature-settings: 'tnum' 1;
   }
 
   @keyframes row-in {

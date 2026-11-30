@@ -6,7 +6,8 @@ export const themeConfig: ThemeConfig = {
     website: 'https://leamandeep.github.io/', // Site domain
     title: 'Aman', // Site title
     author: 'Aman Deep', // Author name
-    description: 'Bridging machine learning and Earth observation. I build AI systems that analyze satellite imagery and geospatial data to uncover environmental insights, track climate trends, and support sustainable development.', // Site description
+    description:
+      'Bridging machine learning and Earth observation. I build AI systems that analyze satellite imagery and geospatial data to uncover environmental insights, track climate trends, and support sustainable development.', // Site description
     language: 'en-US' // Default language
   },
 

@@ -1,4 +1,3 @@
-
 ---
 import { type CollectionEntry, getCollection, render } from 'astro:content'
 import PostLayout from '@/layouts/PostLayout.astro'
@@ -10,10 +9,10 @@ export async function getStaticPaths() {
 
   return posts
     .filter((post) => !post.id.startsWith('_'))
-    .filter((post) => import.meta.env.PROD ? !post.data.draft : true)
+    .filter((post) => (import.meta.env.PROD ? !post.data.draft : true))
     .map((post) => ({
       params: { slug: post.id },
-      props: post,
+      props: post
     }))
 }
 
@@ -27,11 +26,6 @@ const toc = remarkPluginFrontmatter.toc || []
 const contentFeatures = remarkPluginFrontmatter.contentFeatures || {}
 ---
 
-<PostLayout
-  {...post.data}
-  readingTime={readingTime}
-  toc={toc}
-  contentFeatures={contentFeatures}
->
+<PostLayout {...post.data} readingTime={readingTime} toc={toc} contentFeatures={contentFeatures}>
   <Content components={{ Math, InlineMath }} />
 </PostLayout>

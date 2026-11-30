@@ -16,6 +16,7 @@ export async function getFilteredPosts() {
 export async function getSortedFilteredPosts() {
   const posts = await getFilteredPosts()
   return posts.sort(
-    (a: CollectionEntry<'posts'>, b: CollectionEntry<'posts'>) => b.data.publishDate.valueOf() - a.data.publishDate.valueOf()
+    (a: CollectionEntry<'posts'>, b: CollectionEntry<'posts'>) =>
+      b.data.publishDate.valueOf() - a.data.publishDate.valueOf()
   )
 }

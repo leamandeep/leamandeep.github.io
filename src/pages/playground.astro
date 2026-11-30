@@ -1,0 +1,42 @@
+---
+import { themeConfig } from '@/config'
+import IndexLayout from '@/layouts/IndexLayout.astro'
+import { getSortedFilteredPosts } from '@/utils/draft'
+import LogIndex from '@/components/widgets/LogIndex.astro'
+
+const posts = await getSortedFilteredPosts()
+const playgroundPosts = posts.filter((post) => post.data.logType === 'playground')
+---
+
+<IndexLayout
+  title={`Playground · ${themeConfig.site.title}`}
+  description={`Interactive playgrounds by ${themeConfig.site.author} — machine learning meets Earth observation, in the browser.`}
+>
+  <main>
+    <h1 class="page-heading">
+      playground <span class="count">{playgroundPosts.length}</span>
+    </h1>
+    <LogIndex posts={playgroundPosts} />
+  </main>
+</IndexLayout>
+
+<style>
+  /* The page heading is the biggest thing on the page — bigger than the site title */
+  .page-heading {
+    display: flex;
+    align-items: baseline;
+    gap: 0.6rem;
+    font-size: var(--font-size-xl);
+    font-weight: var(--font-weight-bold);
+    letter-spacing: -0.01em;
+    color: var(--text-primary);
+    margin: 0 0 2rem;
+  }
+
+  .count {
+    font-size: var(--font-size-s);
+    font-weight: var(--font-weight-regular);
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+  }
+</style>
