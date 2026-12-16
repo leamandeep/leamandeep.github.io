@@ -39,11 +39,13 @@ class VoxelCloud:
     offsets: np.ndarray
 
 
-def read_voxel_cloud(path: Path, max_points: int) -> VoxelCloud:
+def read_voxel_cloud(
+    path: Path, max_points: int, chunk_points: int = CHUNK_POINTS
+) -> VoxelCloud:
     """Stream a LAS/LAZ file chunk by chunk, keeping the highest point
-    (max z) per voxel column (x, y keyed at ``voxel_size``). Re-streams at
-    the next ladder size while the winner count exceeds ``max_points``;
-    stops at the ladder end regardless.
+    (max z) per 3D voxel (x, y, z keyed at ``voxel_size``; reference
+    ``voxel_indices`` rule). Re-streams at the next ladder size while the
+    winner count exceeds ``max_points``; stops at the ladder end regardless.
     """
     import laspy
 
@@ -51,7 +53,7 @@ def read_voxel_cloud(path: Path, max_points: int) -> VoxelCloud:
     scales = np.zeros(3, dtype=np.float64)
     offsets = np.zeros(3, dtype=np.float64)
     total_points = 0
-    winners: dict[tuple[int, int], tuple[np.ndarray, np.ndarray, int]] = {}
+    winners: dict[tuple[int, int, int], tuple[np.ndarray, np.ndarray, int]] = {}
     voxel_size = VOXEL_LADDER[-1]
 
     for voxel_size in VOXEL_LADDER:
@@ -62,7 +64,7 @@ def read_voxel_cloud(path: Path, max_points: int) -> VoxelCloud:
             scales = np.asarray(header.scales, dtype=np.float64)
             offsets = np.asarray(header.offsets, dtype=np.float64)
             mins = np.asarray(header.mins, dtype=np.float64)
-            for chunk in reader.chunk_iterator(CHUNK_POINTS):
+            for chunk in reader.chunk_iterator(chunk_points):
                 xyz = np.column_stack(
                     [
                         np.asarray(chunk.x, dtype=np.float64),
@@ -87,23 +89,27 @@ def read_voxel_cloud(path: Path, max_points: int) -> VoxelCloud:
                 else:
                     rgb = np.zeros((n, 3), dtype=np.uint16)
 
-                # Winner per voxel within this chunk (max z, as in the
+                # Winner per 3D voxel within this chunk (max z, as in the
                 # reference voxel_indices), then merge across chunks.
+                # Packed codes are built from chunk-relative indices so a
+                # stale header min (negative q) cannot collide codes; the
+                # cross-chunk dict is keyed by the raw q tuple.
                 q = [
                     np.floor((xyz[:, k] - mins[k]) / voxel_size).astype(np.int64)
-                    for k in range(2)
+                    for k in range(3)
                 ]
-                base = np.array([q[k].max() + 1 for k in range(2)], dtype=np.int64)
-                code = q[0] * base[1] + q[1]
+                qo = [q[k] - q[k].min() for k in range(3)]
+                base = np.array([qo[k].max() + 1 for k in range(3)], dtype=np.int64)
+                code = (qo[0] * base[1] + qo[1]) * base[2] + qo[2]
                 order = np.lexsort((xyz[:, 2], code))
                 codes = code[order]
                 keep = np.r_[codes[1:] != codes[:-1], True]
                 for idx in order[keep].tolist():
-                    key = (int(q[0][idx]), int(q[1][idx]))
+                    key = (int(q[0][idx]), int(q[1][idx]), int(q[2][idx]))
                     current = winners.get(key)
                     if current is None or xyz[idx, 2] > current[0][2]:
                         winners[key] = (
-                            xyz[idx].copy(),
+                            xyz[idx].astype(np.float32),
                             rgb[idx].copy(),
                             int(classes[idx]),
                         )
