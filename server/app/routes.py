@@ -27,6 +27,7 @@ from .models import (
 )
 from .polygon import segment_mask_from_laz
 from .prompt import build_prompt
+from .render import render_resolution
 from .runtime import runtime
 from .store import (
     VIEWS,
@@ -221,21 +222,20 @@ def _tile_meta(job) -> TileMeta:
 
 
 def _segment_mask(job, image: np.ndarray, segment_id: int) -> np.ndarray:
-    """Segment pixel mask at render.png resolution (derived from LAS extent)."""
+    """Segment pixel mask in render.png geometry.
+
+    render.png is produced by ``render_laz`` at ``render_resolution(extent)``
+    over the full segmented LAZ; using that same shared resolution (not a
+    width-derived guess) makes the mask shape and placement match the image.
+    """
     import laspy
 
     path = job.dir / "segmented.las"
     with laspy.open(str(path)) as reader:
         mins = np.asarray(reader.header.mins, dtype=float)
         maxs = np.asarray(reader.header.maxs, dtype=float)
-    height, width = image.shape[:2]
     extent = maxs[:2] - mins[:2]
-    if width > 1 and extent[0] > 0:
-        resolution = float(extent[0] / (width - 1))
-    elif height > 1 and extent[1] > 0:
-        resolution = float(extent[1] / (height - 1))
-    else:
-        resolution = 0.1
+    resolution = render_resolution((float(extent[0]), float(extent[1])))
     return segment_mask_from_laz(path, segment_id, resolution=resolution)
 
 
@@ -247,6 +247,8 @@ def _segment_mask(job, image: np.ndarray, segment_id: int) -> np.ndarray:
 async def chat_warm(job_id: str) -> WarmResponse:
     _ready_job(job_id)
     with runtime.lock:
+        if runtime.sam_active:
+            raise HTTPException(status_code=409, detail="model busy")
         runtime.ensure_flan()
     return WarmResponse(status="ready")
 
@@ -273,15 +275,17 @@ async def ask(job_id: str, payload: AskRequest) -> AskResponse:
     want_caption = payload.caption or bool(CAPTION_INTENT.search(payload.question))
     caption: str | None = None
     with runtime.lock:
+        if runtime.sam_active:
+            raise HTTPException(status_code=409, detail="model busy")
         if want_caption:
             blip = runtime.ensure_blip()
-            image = np.asarray(Image.open(job.dir / "render.png").convert("RGB"))
-            mask = (
-                _segment_mask(job, image, payload.segment_id)
-                if payload.segment_id is not None
-                else None
-            )
             try:
+                image = np.asarray(Image.open(job.dir / "render.png").convert("RGB"))
+                mask = (
+                    _segment_mask(job, image, payload.segment_id)
+                    if payload.segment_id is not None
+                    else None
+                )
                 caption = blip.caption(image, mask)
             finally:
                 runtime.release_blip()

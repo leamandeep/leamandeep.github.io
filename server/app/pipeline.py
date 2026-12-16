@@ -20,6 +20,7 @@ import numpy as np
 
 from .config import settings
 from .meta import extract_tile_meta, save_tile_meta
+from .render import render_laz, render_resolution
 from .runtime import runtime
 from .samload import load_sam_generator
 from .segment_lidar import SamLidar, TopView
@@ -222,7 +223,6 @@ def _effective_resolution(xyz: np.ndarray) -> float:
 def run_pipeline(input_path: Path, job_dir: Path, progress: Progress) -> dict:
     import laspy
     import rasterio
-    from PIL import Image
     from rasterio.transform import from_origin
 
     job_dir.mkdir(parents=True, exist_ok=True)
@@ -346,7 +346,13 @@ def run_pipeline(input_path: Path, job_dir: Path, progress: Progress) -> dict:
     # --- meta: tile facts from the segmented LAZ + top-view render ----------
     # Meta failure propagates: store._run_job records it as the job error.
     progress("meta", 90, "tile summary")
-    Image.fromarray(image).save(job_dir / "render.png")
+    # render.png comes from render_laz (not the SAM TopView raster above):
+    # its row=(y-ymin)/res geometry is the one polygon masks assume, and
+    # the shared render_resolution keeps mask and image aligned.
+    extent_m = (float(xyz[:, 0].max() - xyz[:, 0].min()),
+                float(xyz[:, 1].max() - xyz[:, 1].min()))
+    render_laz(segmented_path, job_dir / "render.png",
+               resolution=render_resolution(extent_m))
     meta = extract_tile_meta(segmented_path)
     save_tile_meta(meta, job_dir / "meta", segmented_path.stem)
     summary = {

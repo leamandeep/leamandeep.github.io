@@ -4,11 +4,11 @@ import laspy
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
-from PIL import Image
 
 import app.routes as routes
 from app.main import app
 from app.meta import SegmentStats, TileMeta
+from app.render import render_laz
 from app.store import JOBS, create_job
 
 
@@ -122,7 +122,8 @@ def done_job(tmp_path):
     job.stage = "done"
     job.progress = 100
     _write_segmented(job.dir / "segmented.las")
-    Image.fromarray(np.zeros((4, 4, 3), dtype=np.uint8)).save(job.dir / "render.png")
+    # Real render_laz output at the shared resolution, as the pipeline writes.
+    render_laz(job.dir / "segmented.las", job.dir / "render.png")
     yield job
     JOBS.pop(job.id, None)
 
@@ -232,6 +233,89 @@ def test_caption_intent_keyword_loads_blip(client, done_job, fake_runtime):
     assert resp.status_code == 200
     assert resp.json()["caption"] == "a fake caption"
     assert "ensure_blip" in fake_runtime.events
+
+
+class RacingRuntime(FakeRuntime):
+    """sam_active flips True after the first (pre-lock) check."""
+
+    def __init__(self):
+        super().__init__()
+        self._checks = 0
+
+    @property
+    def sam_active(self):
+        self._checks += 1
+        return self._checks > 1
+
+
+def test_warm_409_when_sam_loads_after_prelock_check(client, done_job, monkeypatch):
+    monkeypatch.setattr(routes, "runtime", RacingRuntime())
+    resp = client.post(f"/jobs/{done_job.id}/chat/warm")
+    assert resp.status_code == 409
+
+
+def test_ask_409_when_sam_loads_after_prelock_check(client, done_job, monkeypatch):
+    rt = RacingRuntime()
+    monkeypatch.setattr(routes, "runtime", rt)
+    monkeypatch.setattr(routes, "extract_tile_meta", lambda path: _fake_meta())
+    resp = _ask(client, done_job.id)
+    assert resp.status_code == 409
+    assert rt.events == []
+
+
+def test_caption_prep_failure_still_releases_blip(client, done_job, fake_runtime, monkeypatch):
+    def boom(job, image, segment_id):
+        raise RuntimeError("mask boom")
+
+    monkeypatch.setattr(routes, "_segment_mask", boom)
+    with pytest.raises(RuntimeError, match="mask boom"):
+        _ask(client, done_job.id, caption=True, segment_id=1,
+             question="Describe this segment")
+    assert fake_runtime.events == ["ensure_blip", "release_blip"]
+
+
+def _write_segmented_rect(path):
+    # 30x10 m extent; segment 1 only in the north-east (high x, high y).
+    seg_points = [(25.0, 8.0), (30.0, 8.0), (25.0, 10.0), (30.0, 10.0), (28.0, 9.0)]
+    ground_points = [(0.0, 0.0), (30.0, 0.0), (0.0, 10.0), (0.0, 5.0), (15.0, 0.0)]
+    points = seg_points + ground_points
+    segs = [1] * len(seg_points) + [0] * len(ground_points)
+    header = laspy.LasHeader(point_format=7, version="1.4")
+    las = laspy.LasData(header)
+    las.x = np.array([p[0] for p in points])
+    las.y = np.array([p[1] for p in points])
+    las.z = np.full(len(points), 10.0)
+    las.classification = np.array([5] * len(seg_points) + [2] * len(ground_points),
+                                   dtype=np.uint8)
+    las.add_extra_dim(laspy.ExtraBytesParams(name="segment_id", type=np.int32))
+    las.segment_id = np.array(segs, dtype=np.int32)
+    las.add_extra_dim(laspy.ExtraBytesParams(name="segment_class", type=np.uint8))
+    las.segment_class = np.full(len(points), 5, dtype=np.uint8)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    las.write(str(path))
+
+
+def test_caption_mask_lands_on_segment_in_nonsquare_render(client, fake_runtime):
+    job = create_job("rect.las", 100)
+    job.done = True
+    try:
+        seg_path = job.dir / "segmented.las"
+        _write_segmented_rect(seg_path)
+        image, _extent = render_laz(seg_path, job.dir / "render.png", resolution=0.1)
+        assert image.shape == (101, 301, 3)
+        resp = _ask(client, job.id, caption=True, segment_id=1,
+                    question="Describe this segment")
+        assert resp.status_code == 200
+        blip_image, mask = fake_runtime.blip.calls[0]
+        assert blip_image.shape == image.shape
+        assert mask.shape == blip_image.shape[:2]
+        # render_laz/polygon geometry: row=(y-ymin)/res, col=(x-xmin)/res.
+        # Segment occupies x>=25, y>=8 -> cols>=250, rows>=80 only.
+        assert not mask[:80, :].any()
+        assert not mask[:, :250].any()
+        assert mask[80:, 250:].any()
+    finally:
+        JOBS.pop(job.id, None)
 
 
 def test_caption_with_segment_passes_mask(client, done_job, fake_runtime):

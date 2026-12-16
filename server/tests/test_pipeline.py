@@ -6,6 +6,7 @@ import pytest
 
 import app.pipeline as pipeline
 from app.pipeline import run_pipeline
+from app.render import render_laz, render_resolution
 from app.runtime import ModelRuntime
 from app.segment_lidar import SamLidar
 
@@ -132,6 +133,24 @@ def test_pipeline_progress_stages_in_ranges(tmp_path, fake_sam_runtime):
             stages.append(stage)
     assert stages == ["preview", "ground", "raster", "segment", "meta"]
     assert seen[-1] == ("meta", 100)
+
+
+def test_pipeline_render_matches_render_laz_geometry(tmp_path, fake_sam_runtime):
+    # render.png must be the render_laz image (row=(y-ymin)/res), so the
+    # polygon mask built in that same geometry aligns with the caption image.
+    # The SAM TopView raster (maxy-y rows, non-ground only) must not be reused.
+    run_pipeline(make_las(tmp_path / "in.las"), tmp_path / "job", lambda s, p, m: None)
+    segmented = tmp_path / "job" / "segmented.las"
+    las = laspy.read(str(segmented))
+    xyz = np.asarray(las.xyz, dtype=float)
+    extent = (float(xyz[:, 0].max() - xyz[:, 0].min()),
+              float(xyz[:, 1].max() - xyz[:, 1].min()))
+    expected, _ = render_laz(segmented, tmp_path / "expected.png",
+                             resolution=render_resolution(extent))
+    from PIL import Image as PILImage
+    actual = np.asarray(PILImage.open(tmp_path / "job" / "render.png").convert("RGB"))
+    assert actual.shape == expected.shape
+    assert np.array_equal(actual, expected)
 
 
 def test_pipeline_releases_sam_on_segment_failure(tmp_path, fake_sam_runtime, monkeypatch):
