@@ -1,15 +1,17 @@
-"""Lightweight demo pipeline for small LAS/LAZ tiles.
+"""Real pipeline: voxel preview -> CSF ground -> top-view raster -> SAM
+ViT-B instances -> segmented LAS + viewer views.
 
-Stages: preview -> ground -> raster -> segment -> meta.
-
-This is a CPU-friendly stand-in for the full SAM/VLM pipeline: it samples the
-cloud, estimates ground height per coarse cell, builds a canopy height grid,
-labels connected canopy regions, and writes viewer-ready `.bin`/`.json` views.
+Stages, in order: preview, ground, raster, segment, meta. The cloud is
+read with the streaming voxel reader (never a whole-file ``laspy.read``),
+ground-filtered with CSF via the vendored ``SamLidar``, segmented by the
+runtime-held SAM generator, and written back as a segmented LAS with
+``segment_id`` / ``segment_class`` extra dimensions.
 """
 
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
@@ -17,11 +19,19 @@ from typing import Callable
 import numpy as np
 
 from .config import settings
+from .runtime import runtime
+from .samload import load_sam_generator
+from .segment_lidar import SamLidar, TopView
 
-CANOPY_MIN_HEIGHT = 2.0
-GROUND_CELL = 2.0
-RESOLUTION = 0.5
-MIN_SEGMENT_CELLS = 4
+__all__ = [
+    "VOXEL_LADDER",
+    "VoxelCloud",
+    "load_sam_generator",
+    "read_voxel_cloud",
+    "run_pipeline",
+]
+
+RESOLUTION = 0.3
 VOXEL_LADDER = (0.3, 0.5, 0.75, 1.0, 1.5, 2.0)
 CHUNK_POINTS = 1_000_000
 
@@ -198,130 +208,148 @@ def _export_view(
     return meta
 
 
-def _components(mask: np.ndarray) -> np.ndarray:
-    """4-neighbour connected components on a boolean grid. Pure Python flood."""
-    labels = np.zeros(mask.shape, dtype=np.int32)
-    rows, cols = mask.shape
-    current = 0
-    ys, xs = np.nonzero(mask)
-    for y0, x0 in zip(ys.tolist(), xs.tolist()):
-        if labels[y0, x0]:
-            continue
-        current += 1
-        labels[y0, x0] = current
-        stack = [(y0, x0)]
-        while stack:
-            y, x = stack.pop()
-            if y > 0 and mask[y - 1, x] and not labels[y - 1, x]:
-                labels[y - 1, x] = current
-                stack.append((y - 1, x))
-            if y + 1 < rows and mask[y + 1, x] and not labels[y + 1, x]:
-                labels[y + 1, x] = current
-                stack.append((y + 1, x))
-            if x > 0 and mask[y, x - 1] and not labels[y, x - 1]:
-                labels[y, x - 1] = current
-                stack.append((y, x - 1))
-            if x + 1 < cols and mask[y, x + 1] and not labels[y, x + 1]:
-                labels[y, x + 1] = current
-                stack.append((y, x + 1))
-    return labels
+def _effective_resolution(xyz: np.ndarray) -> float:
+    """Base raster resolution, coarsened so neither axis exceeds the cap."""
+    extent = xyz.max(axis=0) - xyz.min(axis=0)
+    res = RESOLUTION
+    for axis_extent in extent[:2]:
+        if axis_extent > 0:
+            res = max(res, float(axis_extent) / settings.max_raster_px)
+    return float(res)
 
 
 def run_pipeline(input_path: Path, job_dir: Path, progress: Progress) -> dict:
     import laspy
+    import rasterio
+    from PIL import Image
+    from rasterio.transform import from_origin
 
     job_dir.mkdir(parents=True, exist_ok=True)
-
-    progress("preview", 5, "reading file")
-    las = laspy.read(str(input_path))
-    xyz_all = np.column_stack(
-        [np.asarray(las.x), np.asarray(las.y), np.asarray(las.z)]
-    ).astype(np.float64)
-    classes_all = np.asarray(las.classification, dtype=np.uint8)
-    del las
-
-    total = len(xyz_all)
-    if total == 0:
-        raise ValueError("LAS file contains no points")
-
-    stride = max(1, -(-total // settings.view_max_points))
-    xyz = xyz_all[::stride]
-    cls = classes_all[::stride]
-    del xyz_all, classes_all
-    n = len(xyz)
     source = str(input_path)
 
-    # --- preview: raw points colored by absolute elevation -------------------
-    progress("preview", 10, f"sampled {n} of {total} points")
-    export_source = f"{input_path.name} ({total} pts, showing {n})"
-    _export_view(xyz, xyz[:, 2] - xyz[:, 2].min(), cls, {}, job_dir, "preview", export_source)
-    progress("preview", 15, f"preview ready ({n} points)")
+    # --- preview: streaming voxel read, elevation view shown immediately --
+    progress("preview", 5, "reading file")
+    cloud_data = read_voxel_cloud(input_path, settings.max_points)
+    xyz = np.asarray(cloud_data.xyz, dtype=np.float64)
+    rgb = np.asarray(cloud_data.rgb)
+    classes = np.asarray(cloud_data.classes, dtype=np.uint8)
+    total = cloud_data.total_points
+    if total == 0 or len(xyz) == 0:
+        raise ValueError("LAS file contains no points")
+    progress("preview", 10, f"read {total} points, {len(xyz)} in voxels")
+    _export_view(xyz, xyz[:, 2] - xyz[:, 2].min(), classes, {}, job_dir,
+                 "preview", source)
+    progress("preview", 15, f"preview ready ({len(xyz)} points)")
 
-    # --- ground: coarse cell minimum as ground estimate ----------------------
-    progress("ground", 20, "estimating ground height")
-    minx, miny = xyz[:, 0].min(), xyz[:, 1].min()
-    gx = np.floor((xyz[:, 0] - minx) / GROUND_CELL).astype(np.int64)
-    gy = np.floor((xyz[:, 1] - miny) / GROUND_CELL).astype(np.int64)
-    ground = np.full((int(gx.max()) + 1, int(gy.max()) + 1), np.inf)
-    np.minimum.at(ground, (gx, gy), xyz[:, 2])
-    ground_z = ground[gx, gy]
-    zmin = xyz[:, 2].min()
-    ground_z[~np.isfinite(ground_z)] = zmin
-    height_agl = np.clip(xyz[:, 2] - ground_z, 0, None)
-    _export_view(xyz, height_agl, cls, {}, job_dir, "ground", source)
-    progress("ground", 35, f"ground estimated ({GROUND_CELL:g} m cells)")
+    color_scale = 65535.0 if rgb.size and rgb.max() > 255 else 255.0
+    points = np.column_stack((xyz, rgb.astype(np.float64) / color_scale))
 
-    # --- raster: canopy height model on a fine grid ---------------------------
-    progress("raster", 40, "building canopy height grid")
-    rx = np.floor((xyz[:, 0] - minx) / RESOLUTION).astype(np.int64)
-    ry = np.floor((xyz[:, 1] - miny) / RESOLUTION).astype(np.int64)
-    chm = np.zeros((int(rx.max()) + 1, int(ry.max()) + 1), dtype=np.float32)
-    np.maximum.at(chm, (rx, ry), height_agl.astype(np.float32))
-    progress("raster", 50, f"raster {chm.shape[1]}x{chm.shape[0]} @ {RESOLUTION:g} m")
+    raster_resolution = _effective_resolution(xyz)
 
-    # --- segment: connected canopy regions ------------------------------------
-    progress("segment", 60, "labeling canopy regions")
-    canopy = chm > CANOPY_MIN_HEIGHT
-    labels = _components(canopy)
-    if labels.max() > 0:
-        sizes = np.bincount(labels.ravel())
-        small = sizes < MIN_SEGMENT_CELLS
-        small[0] = False
-        if small.any():
-            labels[small] = 0
-    seg = labels[rx, ry].astype(np.int32)
-    seg[height_agl <= CANOPY_MIN_HEIGHT] = 0
+    # --- ground: CSF filter, true height above ground -----------------------
+    progress("ground", 20, "ground filtering (CSF)")
+    lidar = SamLidar(resolution=raster_resolution)
+    cloud, non_ground, ground = lidar.csf(points)
+    non_ground = np.asarray(non_ground, dtype=np.int64)
+    ground = np.asarray(ground, dtype=np.int64)
+    ground_z = xyz[ground, 2] if len(ground) else np.empty(0)
+    dtm_median = float(np.median(ground_z)) if len(ground_z) else float(xyz[:, 2].min())
+    height_agl = np.clip(xyz[:, 2] - dtm_median, 0, None)
+    _export_view(xyz, height_agl, classes, {}, job_dir, "ground", source)
+    progress("ground", 35, f"ground: {len(ground)}, above ground: {len(non_ground)}")
 
-    segment_classes = np.zeros(n, dtype=np.int32)
-    unique_segments = np.unique(seg[seg > 0])
-    for sid in unique_segments:
-        sel = seg == sid
-        counts = np.bincount(cls[sel], minlength=256)
-        segment_classes[sel] = int(counts.argmax())
+    # --- raster: top-view image of the non-ground cloud ---------------------
+    progress("raster", 40, "top-view raster")
+    view = TopView()
+    raster_cloud = cloud if len(cloud) else points
+    image = view.cloud_to_image(raster_cloud, raster_resolution)
+    transform = from_origin(float(raster_cloud[:, 0].min()),
+                            float(raster_cloud[:, 1].max()),
+                            raster_resolution, raster_resolution)
+    raster_path = job_dir / "raster.tif"
+    labels_path = job_dir / "labels.tif"
+    with rasterio.open(raster_path, "w", driver="GTiff", width=image.shape[1],
+                       height=image.shape[0], count=3, dtype="uint8",
+                       transform=transform) as dst:
+        dst.write(np.moveaxis(image, -1, 0))
+    progress("raster", 50, f"raster {image.shape[1]}x{image.shape[0]}")
 
-    _export_view(
-        xyz,
-        height_agl,
-        cls,
-        {"segment_id": seg, "segment_class": segment_classes},
-        job_dir,
-        "segment",
-        source,
-    )
-    segment_count = int(len(unique_segments))
-    progress("segment", 85, f"{segment_count} canopy segments")
+    # --- segment: SAM automatic masks, degenerate-filtered, painted ---------
+    progress("segment", 55, "SAM instance segmentation")
+    try:
+        generator = runtime.ensure_sam()
+        masks = generator.generate(image)
+    finally:
+        runtime.release_sam()
+    progress("segment", 70, "painting masks")
+    area_limit = 0.5 * image.shape[0] * image.shape[1]
+    kept = []
+    for mask in masks or []:
+        segmentation = np.asarray(mask["segmentation"]).astype(bool)
+        if segmentation.shape != image.shape[:2]:
+            continue
+        area = int(mask.get("area", segmentation.sum()))
+        if 0 < area < area_limit and float(mask.get("predicted_iou", 1.0)) <= 1.0:
+            kept.append((area, segmentation))
+    labels = np.zeros(image.shape[:2], dtype=np.int32)
+    # Large masks painted first so smaller masks win overlaps.
+    for index, (_, segmentation) in enumerate(sorted(kept, key=lambda m: -m[0])):
+        labels[segmentation] = index + 1
+    with rasterio.open(labels_path, "w", driver="GTiff", width=labels.shape[1],
+                       height=labels.shape[0], count=1, dtype="int32",
+                       transform=transform) as dst:
+        dst.write(labels, 1)
 
-    # --- meta ------------------------------------------------------------------
-    progress("meta", 90, "tile metadata")
+    # --- back to 3D: segmented LAS + segmented view ---------------------------
+    if len(cloud):
+        ids, _, _ = lidar.segment(
+            cloud, view=view, image_path=str(raster_path),
+            labels_path=str(labels_path), image_exists=True, label_exists=True)
+        seg = np.full(len(points), -1, dtype=np.int32)
+        seg[non_ground] = np.asarray(ids, dtype=np.int32)
+    else:
+        seg = np.full(len(points), -1, dtype=np.int32)
+    codes = np.zeros(len(points), dtype=np.uint8)
+    for sid in np.unique(seg):
+        if sid > 0:
+            codes[seg == sid] = np.argmax(
+                np.bincount(classes[seg == sid], minlength=256))
+    segment_count = int(len(np.unique(seg[seg > 0])))
+
+    header = laspy.LasHeader(point_format=7, version="1.4")
+    header.scales = cloud_data.scales
+    header.offsets = cloud_data.offsets
+    final = laspy.LasData(header)
+    final.xyz = xyz
+    colors = np.clip(np.rint(points[:, 3:6] * color_scale), 0, 65535).astype(np.uint16)
+    final.red, final.green, final.blue = colors.T
+    final.classification = classes
+    final.add_extra_dim(laspy.ExtraBytesParams(name="segment_id", type=np.int32))
+    final.segment_id = seg
+    final.add_extra_dim(laspy.ExtraBytesParams(name="segment_class", type=np.uint8))
+    final.segment_class = codes
+    segmented_path = job_dir / "segmented.las"
+    tmp = job_dir / "segmented.tmp.las"
+    final.write(str(tmp))
+    os.replace(tmp, segmented_path)
+
+    _export_view(xyz, height_agl, classes,
+                 {"segment_id": seg, "segment_class": codes},
+                 job_dir, "segment", str(segmented_path))
+    progress("segment", 85, f"{segment_count} segments")
+
+    # --- meta: summary + top-view render (tile meta is Task 5) ----------------
+    progress("meta", 90, "tile summary")
+    Image.fromarray(image).save(job_dir / "render.png")
     summary = {
         "points_total": int(total),
-        "points_view": int(n),
-        "sampled_every": int(stride),
+        "points_view": int(len(xyz)),
+        "voxel_size": float(cloud_data.voxel_size),
+        "raster_resolution": float(raster_resolution),
         "segments": segment_count,
-        "canopy_max": float(height_agl.max()),
-        "raster_shape": [int(chm.shape[0]), int(chm.shape[1])],
-        "resolution": RESOLUTION,
+        "segment_count": segment_count,
     }
-    (job_dir / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    (job_dir / "summary.json").write_text(
+        json.dumps(summary, indent=2), encoding="utf-8")
     progress("meta", 100, "ready")
     return summary
