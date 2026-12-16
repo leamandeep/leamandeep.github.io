@@ -28,6 +28,13 @@ def _data_dir() -> Path:
     return (raw if raw.is_absolute() else BASE_DIR / raw).resolve()
 
 
+def _sam_checkpoint() -> Path:
+    raw = Path(
+        os.environ.get("SAM_CHECKPOINT") or BASE_DIR / "weights" / "sam_vit_h.pth"
+    )
+    return (raw if raw.is_absolute() else BASE_DIR / raw).resolve()
+
+
 @dataclass(frozen=True)
 class Settings:
     port: int
@@ -61,9 +68,7 @@ settings = Settings(
     view_max_points=int(_positive("VIEW_MAX_POINTS", 250000)),
     max_points=int(_positive("MAX_POINTS", 2_000_000)),
     max_raster_px=int(_positive("MAX_RASTER_PX", 2048)),
-    sam_checkpoint=Path(
-        os.environ.get("SAM_CHECKPOINT") or BASE_DIR / "weights" / "sam_vit_h.pth"
-    ),
+    sam_checkpoint=_sam_checkpoint(),
     sam_device=os.environ.get("SAM_DEVICE") or "auto",
     text_model=os.environ.get("TEXT_MODEL") or "google/flan-t5-base",
     caption_model=os.environ.get("CAPTION_MODEL")
