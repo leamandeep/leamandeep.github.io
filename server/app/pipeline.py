@@ -19,6 +19,7 @@ from typing import Callable
 import numpy as np
 
 from .config import settings
+from .meta import extract_tile_meta, save_tile_meta
 from .runtime import runtime
 from .samload import load_sam_generator
 from .segment_lidar import SamLidar, TopView
@@ -342,9 +343,12 @@ def run_pipeline(input_path: Path, job_dir: Path, progress: Progress) -> dict:
                  job_dir, "segment", str(segmented_path))
     progress("segment", 85, f"{segment_count} segments")
 
-    # --- meta: summary + top-view render (tile meta is Task 5) ----------------
+    # --- meta: tile facts from the segmented LAZ + top-view render ----------
+    # Meta failure propagates: store._run_job records it as the job error.
     progress("meta", 90, "tile summary")
     Image.fromarray(image).save(job_dir / "render.png")
+    meta = extract_tile_meta(segmented_path)
+    save_tile_meta(meta, job_dir / "meta", segmented_path.stem)
     summary = {
         "points_total": int(total),
         "points_view": int(len(xyz)),
@@ -352,6 +356,7 @@ def run_pipeline(input_path: Path, job_dir: Path, progress: Progress) -> dict:
         "raster_resolution": float(raster_resolution),
         "segments": segment_count,
         "segment_count": segment_count,
+        "chm_max": float(meta.chm_max),
     }
     (job_dir / "summary.json").write_text(
         json.dumps(summary, indent=2), encoding="utf-8")

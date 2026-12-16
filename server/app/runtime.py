@@ -6,8 +6,10 @@ generation (re-entrant, so callers may hold it across ``ensure_*`` calls).
 
 Default loaders (``None``) resolve lazily inside ``ensure_*`` -- no
 top-level imports of ``app.pipeline``/``app.chat``/``app.caption``/
-``app.samload``, which avoids import cycles. Tasks 4-5 provide the real
-loaders; tests inject fakes.
+``app.samload``, which avoids import cycles. The real loaders are
+``samload.load_sam_generator`` and ``FlanReader.load`` /
+``BlipCaptioner.load``, whose signatures take an optional device
+(default ``"cpu"``, matching the defaults below); tests inject fakes.
 """
 
 from __future__ import annotations
