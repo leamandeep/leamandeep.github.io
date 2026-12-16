@@ -26,16 +26,24 @@ def _resolve_device(requested: str | None) -> str:
     return device
 
 
+DEFAULT_SAM_FILENAME = "sam_vit_b_01ec64.pth"
+
+
 def _ensure_checkpoint(path: Path) -> Path:
-    if path.exists():
+    # Only an existing file whose name indicates ViT-B weights may be used
+    # directly; a leftover ViT-H checkpoint must not enter the vit_b registry.
+    if path.exists() and "vit_b" in path.name:
         return path
     from huggingface_hub import hf_hub_download
 
-    repo_id = os.environ.get("SAM_HF_REPO") or DEFAULT_SAM_HF_REPO
+    override_repo = os.environ.get("SAM_HF_REPO")
+    if override_repo:
+        repo_id = override_repo
+        filename = path.name
+    else:
+        repo_id = DEFAULT_SAM_HF_REPO
+        filename = DEFAULT_SAM_FILENAME
     path.parent.mkdir(parents=True, exist_ok=True)
-    # The configured default name is the ViT-H file; the ViT-B registry
-    # needs the ViT-B weights, so map any non-ViT-B name to it.
-    filename = path.name if "vit_b" in path.name else "sam_vit_b_01ec64.pth"
     downloaded = hf_hub_download(repo_id=repo_id, filename=filename)
     return Path(downloaded)
 

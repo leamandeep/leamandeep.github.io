@@ -1,0 +1,52 @@
+import types
+import sys
+
+import pytest
+
+from app.samload import _ensure_checkpoint, DEFAULT_SAM_HF_REPO
+
+
+@pytest.fixture
+def fake_hub(monkeypatch):
+    calls = []
+
+    def hf_hub_download(repo_id, filename):
+        calls.append({"repo_id": repo_id, "filename": filename})
+        return str(filename) + ".downloaded"
+
+    module = types.ModuleType("huggingface_hub")
+    module.hf_hub_download = hf_hub_download
+    monkeypatch.setitem(sys.modules, "huggingface_hub", module)
+    monkeypatch.delenv("SAM_HF_REPO", raising=False)
+    return calls
+
+
+def test_default_repo_normalizes_checkpoint_filename(tmp_path, fake_hub):
+    result = _ensure_checkpoint(tmp_path / "sam_vit_b.pth")
+    assert fake_hub == [
+        {"repo_id": DEFAULT_SAM_HF_REPO, "filename": "sam_vit_b_01ec64.pth"}
+    ]
+    assert str(result).endswith("downloaded")
+
+
+def test_override_repo_honors_configured_basename_verbatim(tmp_path, fake_hub, monkeypatch):
+    monkeypatch.setenv("SAM_HF_REPO", "custom/repo")
+    _ensure_checkpoint(tmp_path / "my-ckpt.pth")
+    assert fake_hub == [{"repo_id": "custom/repo", "filename": "my-ckpt.pth"}]
+
+
+def test_existing_vit_h_file_does_not_short_circuit(tmp_path, fake_hub):
+    existing = tmp_path / "sam_vit_h.pth"
+    existing.write_bytes(b"vit-h weights")
+    result = _ensure_checkpoint(existing)
+    assert fake_hub == [
+        {"repo_id": DEFAULT_SAM_HF_REPO, "filename": "sam_vit_b_01ec64.pth"}
+    ]
+    assert result != existing
+
+
+def test_existing_vit_b_file_short_circuits(tmp_path, fake_hub):
+    existing = tmp_path / "sam_vit_b_01ec64.pth"
+    existing.write_bytes(b"vit-b weights")
+    assert _ensure_checkpoint(existing) == existing
+    assert fake_hub == []

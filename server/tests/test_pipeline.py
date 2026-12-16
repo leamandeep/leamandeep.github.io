@@ -1,3 +1,5 @@
+import weakref
+
 import laspy
 import numpy as np
 import pytest
@@ -85,6 +87,30 @@ def test_pipeline_writes_views_and_segmented(tmp_path, fake_sam_runtime):
 
 def test_pipeline_releases_sam_after_segment(tmp_path, fake_sam_runtime):
     run_pipeline(make_las(tmp_path / "in.las"), tmp_path / "job", lambda s, p, m: None)
+    assert not fake_sam_runtime.sam_active
+
+
+def test_pipeline_drops_local_generator_reference_at_release(tmp_path, fake_sam_runtime):
+    # Loader keeps no strong reference; only runtime + pipeline local do.
+    refs = []
+
+    def loader():
+        gen = FakeGenerator()
+        refs.append(weakref.ref(gen))
+        return gen
+
+    fake_sam_runtime._sam_loader = loader
+    alive_at_segment_end = []
+
+    def progress(stage, percent, message):
+        if stage == "segment" and percent >= 70:
+            alive_at_segment_end.append(refs[0]() is not None)
+
+    run_pipeline(make_las(tmp_path / "in.las"), tmp_path / "job", progress)
+    # Local reference must be gone once release_sam() has run (segment >=70),
+    # not retained through the LAS write; and fully dead after return.
+    assert alive_at_segment_end and not any(alive_at_segment_end)
+    assert refs[0]() is None
     assert not fake_sam_runtime.sam_active
 
 

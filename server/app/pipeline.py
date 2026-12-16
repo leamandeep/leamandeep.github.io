@@ -276,11 +276,15 @@ def run_pipeline(input_path: Path, job_dir: Path, progress: Progress) -> dict:
 
     # --- segment: SAM automatic masks, degenerate-filtered, painted ---------
     progress("segment", 55, "SAM instance segmentation")
+    generator = None
     try:
         generator = runtime.ensure_sam()
         masks = generator.generate(image)
     finally:
         runtime.release_sam()
+        # Drop the local reference at release: otherwise the generator (and
+        # its ViT-B weights) stay resident through the LAS write below.
+        del generator
     progress("segment", 70, "painting masks")
     area_limit = 0.5 * image.shape[0] * image.shape[1]
     kept = []
