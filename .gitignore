@@ -18,6 +18,11 @@ pnpm-debug.log*
 .env
 .env.production
 
+# lidar-vlm backend scratch
+server/data/
+server/.env
+server/weights/
+
 # macOS-specific files
 .DS_Store
 
