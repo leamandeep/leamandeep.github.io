@@ -3,8 +3,8 @@
 Callable with no required arguments (``runtime._default_sam_loader`` calls
 it bare): device comes from ``settings.sam_device`` (``"auto"`` -> CUDA when
 available, else CPU). On CPU the image encoder is dynamically INT8
-quantized. The checkpoint is downloaded via ``huggingface_hub`` when the
-configured path is missing; ``SAM_HF_REPO`` overrides the repo id.
+quantized. When the configured path is missing, the checkpoint is downloaded
+from Meta's official CDN; ``SAM_HF_REPO`` overrides with a Hub repo id.
 """
 
 from __future__ import annotations
@@ -14,7 +14,22 @@ from pathlib import Path
 
 from .config import settings
 
-DEFAULT_SAM_HF_REPO = "facebook/sam-vit-base"
+# facebook/sam-vit-base on the Hub holds transformers-format weights
+# (model.safetensors), NOT the segment-anything .pth — verified 404 live.
+# The official segment-anything checkpoint lives at Meta's CDN instead.
+SAM_OFFICIAL_URL = "https://dl.fbaipublicfiles.com/segment_anything/sam_vit_b_01ec64.pth"
+
+
+def _download_official(path: Path) -> Path:
+    import shutil
+    import urllib.request
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".part")
+    with urllib.request.urlopen(SAM_OFFICIAL_URL) as response, open(tmp, "wb") as out:
+        shutil.copyfileobj(response, out, length=1024 * 1024)
+    tmp.replace(path)
+    return path
 
 
 def _resolve_device(requested: str | None) -> str:
@@ -34,18 +49,14 @@ def _ensure_checkpoint(path: Path) -> Path:
     # directly; a leftover ViT-H checkpoint must not enter the vit_b registry.
     if path.exists() and "vit_b" in path.name:
         return path
-    from huggingface_hub import hf_hub_download
-
     override_repo = os.environ.get("SAM_HF_REPO")
     if override_repo:
-        repo_id = override_repo
-        filename = path.name
-    else:
-        repo_id = DEFAULT_SAM_HF_REPO
-        filename = DEFAULT_SAM_FILENAME
-    path.parent.mkdir(parents=True, exist_ok=True)
-    downloaded = hf_hub_download(repo_id=repo_id, filename=filename)
-    return Path(downloaded)
+        from huggingface_hub import hf_hub_download
+
+        downloaded = hf_hub_download(repo_id=override_repo, filename=path.name)
+        return Path(downloaded)
+    target = path if "vit_b" in path.name else path.parent / DEFAULT_SAM_FILENAME
+    return _download_official(target)
 
 
 def load_sam_generator(device: str | None = None):

@@ -52,6 +52,22 @@ def _resolve_device(device: str | None) -> str:
     return device
 
 
+def quantize_decoder_int8(model):
+    """Dynamic INT8 on the decoder Linear layers only; encoder + lm_head stay FP32.
+
+    Measured on the fact-set eval (trees tile, 8 scored): quantizing the
+    encoder (alone or with the decoder) drops accuracy to 4/8 and quantizing
+    the whole model to 3/8, while decoder-only INT8 keeps 8/8 — same as FP32
+    Flan-T5-base. Per spec, layers that break accuracy stay FP32.
+    """
+    import torch
+
+    model.decoder = torch.quantization.quantize_dynamic(
+        model.decoder, {torch.nn.Linear}, dtype=torch.qint8
+    )
+    return model
+
+
 class FlanReader:
     """Flan-T5-base (INT8 on CPU) answering from a facts prompt."""
 
@@ -73,9 +89,7 @@ class FlanReader:
         tokenizer = T5TokenizerFast.from_pretrained(model_id)
         model = T5ForConditionalGeneration.from_pretrained(model_id)
         if resolved == "cpu":
-            model = torch.quantization.quantize_dynamic(
-                model, {torch.nn.Linear}, dtype=torch.qint8
-            )
+            model = quantize_decoder_int8(model)
         model.to(resolved).eval()
         return cls(tokenizer, model, resolved)
 
