@@ -1,7 +1,7 @@
 # lidar-vlm API
 
 Upload + real LiDAR pipeline + chat service for the `/playground/lidar-vlm/` page.
-Python 3.12, FastAPI, Uvicorn. No database, no persistence.
+Python 3.13 (`python:3.13-slim`, matching the Dockerfile), FastAPI, Uvicorn. No database, no persistence.
 
 Accepts LAS/LAZ tiles up to `MAX_UPLOAD_MB` (default **1000**), stores them in
 chunks, validates the `LASF` header, then runs the ported reference pipeline:
@@ -22,7 +22,7 @@ captions load lazily only for describe/caption requests.
 | `app/store.py` | Job store, chunk writes, assembly, validation. |
 | `app/las.py` | LAS magic and point-count reads. |
 | `app/pipeline.py` | Streaming read → views → CSF → raster → SAM → segmented LAZ → render. |
-| `app/voxel.py` | Streaming LAS reader + adaptive voxel ladder. |
+| `app/pipeline.py` (reader section) | Streaming LAS reader (`read_voxel_cloud`) + adaptive voxel ladder — no separate `voxel.py`. |
 | `app/segment_lidar/` | Vendored SAM/CSF/top-view helpers (see license note in `__init__.py`). |
 | `app/samload.py` | SAM ViT-B loader (dynamic INT8 on CPU, checkpoint download fallback). |
 | `app/runtime.py` | One-model-at-a-time holder: at most one of SAM / Flan / BLIP resident. |
@@ -112,6 +112,18 @@ Residual risk: if a live Space ever shows a gateway timeout on warm, switch
 warm to `202` + `GET /jobs/{id}/chat/status` polling (routes + frontend) —
 recorded here as the pre-planned fallback, not implemented.
 
+## Latency warning (read before pushing to a Space)
+
+Measured on the dev host for a cropped tile (328,963 pts) at
+`points_per_side=64` on a ≤2048px raster (`MAX_RASTER_PX` default):
+the SAM segment stage took **482.5s**, whole job **493.1s**. On a 2-vCPU
+Hugging Face Space expect ≫15 min/tile — likely far worse. Reducing
+`points_per_side` and/or the raster cap for CPU is an explicit pre-push
+decision, not yet taken (no parameter changes ship with this warning).
+Keep tiles small until that decision is made; jobs run one at a time
+(queued jobs hold `stage="queued"`), so a second upload waits, it does
+not run concurrently.
+
 ## API
 
 | Method | Path | Body | Returns |
@@ -134,8 +146,8 @@ docker build -t lidar-vlm-api .
 docker run --rm -p 7860:7860 -e ALLOWED_ORIGINS=http://localhost:4321 lidar-vlm-api
 ```
 
-Image is `python:3.12-slim` (glibc — torch and other wheels need it; the old
-`python:3.12-alpine`/musl base cannot install them), installs CPU-only torch
+Image is `python:3.13-slim` (glibc — torch and other wheels need it; musl
+alpine bases cannot install them), installs CPU-only torch
 before `requirements.txt`, runs as uid 1000, creates `/app/data` and
 `/app/weights`, and listens on `:7860` (`PORT` overridable).
 

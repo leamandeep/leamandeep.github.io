@@ -153,6 +153,19 @@ def test_pipeline_render_matches_render_laz_geometry(tmp_path, fake_sam_runtime)
     assert np.array_equal(actual, expected)
 
 
+def test_pipeline_holds_runtime_lock_during_generate(tmp_path, fake_sam_runtime):
+    owned = []
+
+    class LockProbingGenerator(FakeGenerator):
+        def generate(self, image):
+            owned.append(fake_sam_runtime.lock._is_owned())
+            return super().generate(image)
+
+    fake_sam_runtime._sam_loader = lambda: LockProbingGenerator()
+    run_pipeline(make_las(tmp_path / "in.las"), tmp_path / "job", lambda s, p, m: None)
+    assert owned == [True]
+
+
 def test_pipeline_releases_sam_on_segment_failure(tmp_path, fake_sam_runtime, monkeypatch):
     class Boom:
         def generate(self, image):

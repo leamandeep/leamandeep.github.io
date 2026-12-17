@@ -10,7 +10,7 @@ WORKDIR /app
 
 # libgomp1: OpenMP runtime needed at runtime by torch / cloth-simulation-filter.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends libgomp1 \
+    && apt-get install -y --no-install-recommends libgomp1 libexpat1 libquadmath0 \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt ./
@@ -24,10 +24,6 @@ RUN apt-get update \
     && apt-get purge -y --auto-remove g++ \
     && rm -rf /var/lib/apt/lists/*
 
-
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends libgomp1 libexpat1 libquadmath0 \
-    && rm -rf /var/lib/apt/lists/*
 
 COPY app ./app
 

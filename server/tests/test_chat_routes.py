@@ -1,4 +1,6 @@
+import inspect
 import threading
+import time
 
 import laspy
 import numpy as np
@@ -180,6 +182,45 @@ def test_ask_409_when_sam_busy(client, done_job, fake_runtime):
     resp = _ask(client, done_job.id)
     assert resp.status_code == 409
     assert fake_runtime.events == []
+
+
+def test_chat_handlers_are_sync_defs():
+    # Plain def => FastAPI runs handlers in its threadpool, off the event loop.
+    assert not inspect.iscoroutinefunction(routes.chat_warm)
+    assert not inspect.iscoroutinefunction(routes.ask)
+
+
+def test_ask_422_question_too_long(client, done_job, fake_runtime):
+    resp = client.post(f"/jobs/{done_job.id}/ask", json={"question": "a" * 2001})
+    assert resp.status_code == 422
+    assert fake_runtime.events == []
+    # Boundary: exactly 2000 chars is accepted.
+    resp_ok = client.post(f"/jobs/{done_job.id}/ask", json={"question": "a" * 2000})
+    assert resp_ok.status_code == 200
+
+
+def test_tile_meta_cache_access_under_runtime_lock(client, done_job, fake_runtime, monkeypatch):
+    called = threading.Event()
+
+    def extractor(path):
+        called.set()
+        return _fake_meta()
+
+    monkeypatch.setattr(routes, "extract_tile_meta", extractor)
+    routes._meta_cache.clear()
+    result = {}
+    fake_runtime.lock.acquire()
+    try:
+        thread = threading.Thread(
+            target=lambda: result.setdefault("meta", routes._tile_meta(done_job)))
+        thread.start()
+        time.sleep(0.3)
+        assert not called.is_set()
+    finally:
+        fake_runtime.lock.release()
+    thread.join(timeout=5)
+    assert called.is_set()
+    assert result["meta"] is routes._tile_meta(done_job)
 
 
 def test_ask_422_empty_question(client, done_job, fake_runtime):

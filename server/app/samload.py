@@ -26,7 +26,7 @@ def _download_official(path: Path) -> Path:
 
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".part")
-    with urllib.request.urlopen(SAM_OFFICIAL_URL) as response, open(tmp, "wb") as out:
+    with urllib.request.urlopen(SAM_OFFICIAL_URL, timeout=300) as response, open(tmp, "wb") as out:
         shutil.copyfileobj(response, out, length=1024 * 1024)
     tmp.replace(path)
     return path
@@ -47,7 +47,8 @@ DEFAULT_SAM_FILENAME = "sam_vit_b_01ec64.pth"
 def _ensure_checkpoint(path: Path) -> Path:
     # Only an existing file whose name indicates ViT-B weights may be used
     # directly; a leftover ViT-H checkpoint must not enter the vit_b registry.
-    if path.exists() and "vit_b" in path.name:
+    # An explicit SAM_CHECKPOINT env is operator-supplied: trust it as-is.
+    if path.exists() and ("vit_b" in path.name or os.environ.get("SAM_CHECKPOINT")):
         return path
     override_repo = os.environ.get("SAM_HF_REPO")
     if override_repo:

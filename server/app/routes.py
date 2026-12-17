@@ -216,9 +216,10 @@ def _ready_job(job_id: str):
 
 
 def _tile_meta(job) -> TileMeta:
-    if job.id not in _meta_cache:
-        _meta_cache[job.id] = extract_tile_meta(job.dir / "segmented.las")
-    return _meta_cache[job.id]
+    with runtime.lock:
+        if job.id not in _meta_cache:
+            _meta_cache[job.id] = extract_tile_meta(job.dir / "segmented.las")
+        return _meta_cache[job.id]
 
 
 def _segment_mask(job, image: np.ndarray, segment_id: int) -> np.ndarray:
@@ -244,7 +245,7 @@ def _segment_mask(job, image: np.ndarray, segment_id: int) -> np.ndarray:
     response_model=WarmResponse,
     responses={404: {"model": ErrorResponse}, 409: {"model": ErrorResponse}},
 )
-async def chat_warm(job_id: str) -> WarmResponse:
+def chat_warm(job_id: str) -> WarmResponse:
     _ready_job(job_id)
     with runtime.lock:
         if runtime.sam_active:
@@ -262,7 +263,7 @@ async def chat_warm(job_id: str) -> WarmResponse:
         422: {"model": ErrorResponse},
     },
 )
-async def ask(job_id: str, payload: AskRequest) -> AskResponse:
+def ask(job_id: str, payload: AskRequest) -> AskResponse:
     job = _ready_job(job_id)
     if not payload.question.strip():
         raise HTTPException(status_code=422, detail="question must not be empty")

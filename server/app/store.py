@@ -15,6 +15,9 @@ from .pipeline import run_pipeline
 JOBS: dict[str, Job] = {}
 VIEWS = ("preview", "ground", "segment")
 
+# One pipeline at a time: two 2M-point pipelines can OOM a 16GB Space.
+_pipeline_gate = threading.Semaphore(1)
+
 
 def is_las_name(name: str) -> bool:
     return name.lower().endswith((".las", ".laz"))
@@ -80,15 +83,16 @@ def _run_job(job: Job, input_path: Path) -> None:
         job.stage = stage
         job.progress = int(percent)
 
-    try:
-        summary = run_pipeline(input_path, job.dir, progress)
-        job.points = int(summary["points_total"])
-        job.progress = 100
-        job.stage = "done"
-        job.done = True
-    except Exception as exc:  # keep failure visible in job status
-        job.error = f"{type(exc).__name__}: {exc}"
-        job.stage = "error"
+    with _pipeline_gate:
+        try:
+            summary = run_pipeline(input_path, job.dir, progress)
+            job.points = int(summary["points_total"])
+            job.progress = 100
+            job.stage = "done"
+            job.done = True
+        except Exception as exc:  # keep failure visible in job status
+            job.error = f"{type(exc).__name__}: {exc}"
+            job.stage = "error"
 
 
 async def finish_upload(job: Job) -> None:

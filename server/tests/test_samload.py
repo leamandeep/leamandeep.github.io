@@ -50,13 +50,23 @@ def test_override_repo_honors_configured_basename_verbatim(tmp_path, fake_hub, f
     assert fake_official == []
 
 
-def test_existing_vit_h_file_does_not_short_circuit(tmp_path, fake_hub, fake_official):
+def test_existing_vit_h_file_does_not_short_circuit(tmp_path, fake_hub, fake_official, monkeypatch):
+    monkeypatch.delenv("SAM_CHECKPOINT", raising=False)
     existing = tmp_path / "sam_vit_h.pth"
     existing.write_bytes(b"vit-h weights")
     result = _ensure_checkpoint(existing)
     assert fake_hub == []
     assert [p.name for p in fake_official] == ["sam_vit_b_01ec64.pth"]
     assert result != existing
+
+
+def test_explicit_sam_checkpoint_env_trusted_even_without_vit_b_name(tmp_path, fake_hub, fake_official, monkeypatch):
+    existing = tmp_path / "custom.pth"
+    existing.write_bytes(b"operator weights")
+    monkeypatch.setenv("SAM_CHECKPOINT", str(existing))
+    assert _ensure_checkpoint(existing) == existing
+    assert fake_hub == []
+    assert fake_official == []
 
 
 def test_existing_vit_b_file_short_circuits(tmp_path, fake_hub, fake_official):
