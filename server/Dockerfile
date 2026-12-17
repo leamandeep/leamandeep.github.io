@@ -1,4 +1,4 @@
-FROM python:3.12-slim
+FROM python:3.13-slim
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -8,18 +8,29 @@ ENV PYTHONUNBUFFERED=1 \
 
 WORKDIR /app
 
-# libgomp1: OpenMP runtime needed by torch / cloth-simulation-filter.
+# libgomp1: OpenMP runtime needed at runtime by torch / cloth-simulation-filter.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 
-# CPU-only torch BEFORE requirements.txt: the glibc (manylinux) wheels on
-# python:3.12-slim support this; the old python:3.12-alpine (musl) base did not.
 COPY requirements.txt ./
-RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu \
-    && pip install --no-cache-dir -r requirements.txt
+
+# cloth-simulation-filter has no cp313 wheel, so it compiles from source.
+# Install g++ just for the build and purge it in the same layer to keep the image small.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends g++ \
+    && pip install --no-cache-dir torch torchvision --index-url https://download.pytorch.org/whl/cpu \
+    && pip install --no-cache-dir -r requirements.txt \
+    && apt-get purge -y --auto-remove g++ \
+    && rm -rf /var/lib/apt/lists/*
+
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libgomp1 libexpat1 libquadmath0 \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY app ./app
+
 
 # Hugging Face Spaces runs containers as uid 1000.
 RUN useradd --create-home --uid 1000 app \
