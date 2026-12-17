@@ -47,6 +47,7 @@ class Settings:
     max_raster_px: int
     sam_checkpoint: Path
     sam_device: str
+    model_device: str
     text_model: str
     caption_model: str
 
@@ -70,6 +71,7 @@ settings = Settings(
     max_raster_px=int(_positive("MAX_RASTER_PX", 2048)),
     sam_checkpoint=_sam_checkpoint(),
     sam_device=os.environ.get("SAM_DEVICE") or "auto",
+    model_device=os.environ.get("MODEL_DEVICE") or "auto",
     text_model=os.environ.get("TEXT_MODEL") or "google/flan-t5-base",
     caption_model=os.environ.get("CAPTION_MODEL")
     or "Salesforce/blip-image-captioning-base",

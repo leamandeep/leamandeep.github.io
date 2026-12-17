@@ -4,7 +4,9 @@ ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PORT=7860 \
     DATA_DIR=/app/data \
-    SAM_CHECKPOINT=/app/weights/sam_vit_b_01ec64.pth
+    SAM_CHECKPOINT=/app/weights/sam_vit_b_01ec64.pth \
+    SAM_DEVICE=auto \
+    MODEL_DEVICE=auto
 
 WORKDIR /app
 
@@ -17,9 +19,12 @@ COPY requirements.txt ./
 
 # cloth-simulation-filter has no cp313 wheel, so it compiles from source.
 # Install g++ just for the build and purge it in the same layer to keep the image small.
+# CUDA torch (cu126): on GPU Spaces (T4/L4/…) SAM + chat run on GPU in FP32;
+# on CPU-only Spaces torch.cuda.is_available() is False and loaders fall back
+# to the CPU INT8 paths automatically (device=auto).
 RUN apt-get update \
     && apt-get install -y --no-install-recommends g++ \
-    && pip install --no-cache-dir torch torchvision --index-url https://download.pytorch.org/whl/cpu \
+    && pip install --no-cache-dir torch torchvision --index-url https://download.pytorch.org/whl/cu126 \
     && pip install --no-cache-dir -r requirements.txt \
     && apt-get purge -y --auto-remove g++ \
     && rm -rf /var/lib/apt/lists/*

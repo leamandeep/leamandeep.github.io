@@ -76,5 +76,8 @@ def test_default_loader_resolved_lazily(monkeypatch):
     monkeypatch.setitem(sys.modules, "app.chat", fake_chat)
 
     rt = ModelRuntime()  # no loaders injected; import must not happen at init
-    assert rt.ensure_flan() == ("FLAN", "cpu")
+    from app.config import settings
+
+    assert rt.ensure_flan() == ("FLAN", settings.model_device)
     assert rt.status()["flan"] == "loaded"
+    assert settings.model_device == "auto"

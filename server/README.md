@@ -32,15 +32,17 @@ captions load lazily only for describe/caption requests.
 
 ## Run locally
 
-Local installs need CPU torch first (same as the Dockerfile), because
-`requirements.txt` stays index-free:
+Local installs need torch first (same as the Dockerfile), because
+`requirements.txt` stays index-free. Use the CUDA wheel if you have a local
+GPU, the CPU wheel otherwise — device `auto` picks at runtime:
 
 ```bash
 cd server
 python -m venv .venv
 .venv/Scripts/activate        # Windows
 # source .venv/bin/activate   # macOS / Linux
-pip install torch --index-url https://download.pytorch.org/whl/cpu
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cu126
+# CPU-only: pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
 pip install -r requirements.txt
 uvicorn app.main:app --host 127.0.0.1 --port 7860 --reload
 ```
@@ -75,6 +77,7 @@ from the environment; it does not load `.env` itself.
 | `MAX_RASTER_PX` | `2048` | Raster resolution = `max(0.3, longest_extent / MAX_RASTER_PX)`. |
 | `SAM_CHECKPOINT` | `./weights/sam_vit_b_01ec64.pth` (Docker: `/app/weights/sam_vit_b_01ec64.pth`) | ViT-B checkpoint path; downloaded when missing. |
 | `SAM_DEVICE` | `auto` | `auto` = CUDA when available else CPU; INT8 on CPU path. |
+| `MODEL_DEVICE` | `auto` | Flan/BLIP device: `auto` = CUDA when available else CPU (INT8 on CPU). Docker image ships CUDA torch (cu126): on a GPU Space tier SAM/chat run on GPU in FP32; on CPU-only Spaces they fall back to CPU INT8 automatically. |
 | `SAM_HF_REPO` | unset (official Meta CDN) | Optional Hub repo override holding a root-level `sam_vit_b_01ec64.pth`. |
 | `TEXT_MODEL` | `google/flan-t5-base` | Chat reader model (dynamic INT8 on CPU). |
 | `CAPTION_MODEL` | `Salesforce/blip-image-captioning-base` | Lazy caption model (dynamic INT8 on CPU). |
@@ -147,9 +150,11 @@ docker run --rm -p 7860:7860 -e ALLOWED_ORIGINS=http://localhost:4321 lidar-vlm-
 ```
 
 Image is `python:3.13-slim` (glibc — torch and other wheels need it; musl
-alpine bases cannot install them), installs CPU-only torch
-before `requirements.txt`, runs as uid 1000, creates `/app/data` and
-`/app/weights`, and listens on `:7860` (`PORT` overridable).
+alpine bases cannot install them), installs CUDA torch (cu126) before
+`requirements.txt`, runs as uid 1000, creates `/app/data` and
+`/app/weights`, and listens on `:7860` (`PORT` overridable). On a GPU Space
+tier SAM/chat run on the GPU (FP32); on CPU Basic they fall back to the CPU
+INT8 paths automatically — no code change.
 
 ## Deploy to Hugging Face (Docker Space)
 

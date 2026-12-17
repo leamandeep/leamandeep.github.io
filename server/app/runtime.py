@@ -77,14 +77,16 @@ def _default_sam_loader() -> object:
 
 def _default_flan_loader() -> object:
     from .chat import FlanReader
+    from .config import settings
 
-    return _call_loader(FlanReader.load, "cpu")
+    return _call_loader(FlanReader.load, settings.model_device)
 
 
 def _default_blip_loader() -> object:
     from .caption import BlipCaptioner
+    from .config import settings
 
-    return _call_loader(BlipCaptioner.load, "cpu")
+    return _call_loader(BlipCaptioner.load, settings.model_device)
 
 
 class ModelRuntime:
