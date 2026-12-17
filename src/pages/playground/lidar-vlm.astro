@@ -1,0 +1,1451 @@
+---
+import { themeConfig } from '@/config'
+import IndexLayout from '@/layouts/IndexLayout.astro'
+---
+
+<IndexLayout
+  title={`lidar-vlm playground · ${themeConfig.site.title}`}
+  description={`Upload a LAS/LAZ tile to the lidar-vlm playground — a LiDAR point cloud and language model experiment by ${themeConfig.site.author}.`}
+>
+  <main class="pg">
+    <canvas class="stage-canvas" data-canvas aria-label="3D point cloud viewport"></canvas>
+
+    <aside class="console" data-console aria-label="Playground controls">
+      <div
+        class="progress-track"
+        role="progressbar"
+        aria-label="Pipeline progress"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        aria-valuenow="0"
+        data-progress
+      >
+        <span class="progress-fill" data-progress-fill></span>
+      </div>
+
+      <header class="console-head">
+        <div class="brand">
+          <a class="back" href="/playground/" aria-label="Back to playground">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path
+                d="M13 8H3M7.5 3.5 3 8l4.5 4.5"
+                stroke="currentColor"
+                stroke-width="1.25"
+                stroke-linecap="round"
+                stroke-linejoin="round"></path>
+            </svg>
+          </a>
+          <h1 class="console-title">lidar-vlm</h1>
+        </div>
+        <button class="toggle" type="button" data-toggle aria-expanded="true" aria-controls="console-body">
+          <span data-toggle-label>hide</span>
+        </button>
+      </header>
+
+      <div class="run-row">
+        <span class="label">pipeline</span>
+        <span class="run-status" data-run>idle</span>
+      </div>
+
+      <div class="console-body" id="console-body" data-body>
+        <section class="block" aria-labelledby="upload-label">
+          <div class="block-head">
+            <span class="label" id="upload-label">input</span>
+            <span class="label dim">las · laz</span>
+          </div>
+          <label class="dropzone" data-dropzone>
+            <input class="sr-only" type="file" accept=".las,.laz" data-input />
+            <svg class="dz-icon" width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path
+                d="M10 13V3.5M6 7.5l4-4 4 4M3.5 12.5v2.25A1.75 1.75 0 0 0 5.25 16.5h9.5a1.75 1.75 0 0 0 1.75-1.75V12.5"
+                stroke="currentColor"
+                stroke-width="1.25"
+                stroke-linecap="round"
+                stroke-linejoin="round"></path>
+            </svg>
+            <span class="dz-main">drop file or <span class="action">browse</span></span>
+            <span class="dz-rule">las/laz ≤ 1000 MB</span>
+          </label>
+          <p class="error" data-error role="alert" hidden></p>
+        </section>
+
+        <section class="block" data-tile-block hidden aria-labelledby="tile-label">
+          <div class="block-head">
+            <span class="label" id="tile-label">tile</span>
+            <button class="clear" type="button" data-clear>clear</button>
+          </div>
+          <div class="tile">
+            <span class="tile-kind" data-kind aria-hidden="true">LAS</span>
+            <span class="tile-info">
+              <span class="tile-name" data-name>—</span>
+              <span class="tile-meta" data-meta>—</span>
+            </span>
+          </div>
+        </section>
+
+        <section class="block view-block" aria-labelledby="view-label">
+          <div class="block-head">
+            <span class="label" id="view-label">view</span>
+          </div>
+          <div class="options">
+            <label class="check">
+              <input type="checkbox" checked data-grid-toggle />
+              <span class="box" aria-hidden="true"></span>
+              grid
+            </label>
+            <label class="range">
+              <span>point size</span>
+              <input
+                type="range"
+                min="0.005"
+                max="0.2"
+                step="0.005"
+                value="0.03"
+                aria-label="Point size"
+                data-size
+                disabled
+              />
+            </label>
+          </div>
+          <ol class="stages" aria-label="Pipeline stages">
+            <li data-stage="preview">preview</li>
+            <li data-stage="ground">ground</li>
+            <li data-stage="raster">raster</li>
+            <li data-stage="segment">segment</li>
+            <li data-stage="meta">meta</li>
+          </ol>
+        </section>
+
+        <section class="block chat-block" aria-labelledby="chat-label">
+          <div class="block-head">
+            <span class="label" id="chat-label">chat</span>
+            <button class="toggle" type="button" id="chat-toggle" aria-expanded="false" aria-controls="chat-panel">
+              <span data-chat-toggle-label>show</span>
+            </button>
+          </div>
+          <div class="chat-panel" id="chat-panel" hidden>
+            <div class="chat-log" id="chat-log" aria-live="polite"></div>
+            <p class="chat-status" id="chat-status" role="status"></p>
+            <div class="chat-row">
+              <input
+                class="chat-input"
+                id="chat-input"
+                type="text"
+                placeholder="ask about this tile…"
+                aria-label="Chat question"
+                autocomplete="off"
+                disabled
+              />
+              <button class="chat-btn" type="button" id="chat-send" disabled>send</button>
+              <button class="chat-btn" type="button" id="chat-describe" disabled>describe</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </aside>
+
+    <div class="readout">
+      <span data-readout>empty scene · 0 points</span>
+      <span class="sep" aria-hidden="true"></span>
+      <span class="hint">drag to orbit · scroll to zoom</span>
+    </div>
+
+    <div class="fallback" data-fallback hidden>3d view unavailable — WebGL is not supported in this browser</div>
+  </main>
+</IndexLayout>
+
+<style>
+  /* Full-screen instrument. Every override is gated on html.lidar-page so a
+     view transition can never leak full-bleed styles into other pages. */
+  :global(html.lidar-page) {
+    overflow: hidden;
+    scrollbar-gutter: auto;
+  }
+  :global(html.lidar-page body) {
+    max-width: none !important;
+    padding: 0 !important;
+    overflow: hidden;
+  }
+
+  :global(html.lidar-page .page-content > div:has(> header)) {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 30;
+    padding: 1.25rem 1.5rem;
+    pointer-events: none;
+  }
+  :global(html.lidar-page .page-content > div:has(> header) header) {
+    pointer-events: auto;
+  }
+
+  :global(html.lidar-page .page-content > div:has(> footer)) {
+    display: none;
+  }
+
+  .pg {
+    position: relative;
+    min-height: 100svh;
+    pointer-events: none;
+  }
+
+  /* ---- stage ---- */
+  .stage-canvas {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+    cursor: grab;
+  }
+  .stage-canvas:active {
+    cursor: grabbing;
+  }
+
+  /* ---- floating console ---- */
+  .console {
+    position: fixed;
+    top: 5.25rem;
+    left: clamp(0.75rem, 2vw, 1.5rem);
+    z-index: 20;
+    width: min(19rem, calc(100vw - 1.5rem));
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--bg) 86%, transparent);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    pointer-events: auto;
+    overflow: hidden;
+  }
+
+  .progress-track {
+    position: relative;
+    height: 2px;
+    background: var(--border);
+    overflow: hidden;
+  }
+  .progress-fill {
+    position: absolute;
+    inset: 0;
+    background: var(--text-primary);
+    transform: scaleX(var(--progress, 0));
+    transform-origin: left center;
+    transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .console-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.85rem 0.95rem 0.65rem;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    min-width: 0;
+  }
+
+  .back {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    margin-left: -0.25rem;
+    color: var(--text-tertiary);
+    border-radius: 4px;
+    transition: color 0.15s ease-out;
+  }
+  .back:hover {
+    color: var(--text-primary);
+  }
+
+  .console-title {
+    margin: 0;
+    font-size: var(--font-size-xl);
+    font-weight: var(--font-weight-bold);
+    letter-spacing: -0.01em;
+    line-height: 1.2;
+    color: var(--text-primary);
+    white-space: nowrap;
+  }
+
+  .toggle {
+    padding: 0;
+    border: none;
+    background: none;
+    font-family: var(--mono);
+    font-size: var(--font-size-s);
+    letter-spacing: var(--spacing-s);
+    color: var(--text-tertiary);
+    text-decoration: underline;
+    text-decoration-color: var(--border);
+    text-underline-offset: 3px;
+    cursor: pointer;
+    transition: color 0.15s ease-out;
+  }
+  .toggle:hover {
+    color: var(--text-primary);
+  }
+
+  .run-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0 0.95rem 0.8rem;
+  }
+
+  .run-status {
+    font-family: var(--mono);
+    font-size: var(--font-size-s);
+    letter-spacing: var(--spacing-s);
+    color: var(--text-secondary);
+    text-align: right;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .console-body {
+    border-top: 1px solid var(--border);
+  }
+  .console-body[hidden] {
+    display: none;
+  }
+
+  .block {
+    padding: 0.85rem 0.95rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .block:last-child {
+    border-bottom: none;
+  }
+
+  .block-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 0.6rem;
+  }
+
+  .label {
+    font-family: var(--mono);
+    font-size: var(--font-size-s);
+    letter-spacing: var(--spacing-s);
+    color: var(--text-tertiary);
+  }
+  .dim {
+    opacity: 0.85;
+  }
+
+  .dropzone {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.2rem;
+    padding: 1rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--code-bg);
+    cursor: pointer;
+    text-align: center;
+    transition:
+      border-color 0.15s ease-out,
+      background 0.15s ease-out;
+  }
+  .dropzone:hover,
+  .dropzone.is-dragover {
+    border-color: var(--text-tertiary);
+  }
+  .dropzone.is-dragover {
+    background: color-mix(in srgb, var(--code-bg) 72%, var(--border));
+  }
+  .dropzone:focus-within {
+    outline: 1.5px dashed var(--text-tertiary);
+    outline-offset: 2px;
+  }
+
+  .dz-icon {
+    margin-bottom: 0.25rem;
+    color: var(--text-tertiary);
+  }
+
+  .dz-main {
+    font-size: var(--font-size-s);
+    color: var(--text-secondary);
+  }
+
+  .action {
+    color: var(--text-primary);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .dz-rule {
+    font-family: var(--mono);
+    font-size: var(--font-size-s);
+    letter-spacing: var(--spacing-s);
+    color: var(--text-tertiary);
+    opacity: 0.85;
+  }
+
+  .error {
+    margin: 0.55rem 0 0;
+    font-family: var(--mono);
+    font-size: var(--font-size-s);
+    line-height: 1.45;
+    letter-spacing: var(--spacing-s);
+    color: var(--text-primary);
+  }
+  .error::before {
+    content: '! ';
+    color: var(--text-tertiary);
+  }
+
+  /* ---- staged tile ---- */
+  .clear {
+    padding: 0;
+    border: none;
+    background: none;
+    font-family: var(--mono);
+    font-size: var(--font-size-s);
+    letter-spacing: var(--spacing-s);
+    color: var(--text-tertiary);
+    text-decoration: underline;
+    text-decoration-color: var(--border);
+    text-underline-offset: 3px;
+    cursor: pointer;
+    transition: color 0.15s ease-out;
+  }
+  .clear:hover {
+    color: var(--text-primary);
+  }
+
+  .tile {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    min-width: 0;
+  }
+
+  .tile-kind {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    flex: none;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--code-bg);
+    font-family: var(--mono);
+    font-size: var(--font-size-s);
+    letter-spacing: var(--spacing-s);
+    color: var(--text-secondary);
+  }
+  .tile-kind[hidden] {
+    display: none;
+  }
+
+  .tile-info {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .tile-name {
+    font-size: var(--font-size-s);
+    color: var(--text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .tile-meta {
+    font-family: var(--mono);
+    font-size: var(--font-size-s);
+    letter-spacing: var(--spacing-s);
+    color: var(--text-tertiary);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* ---- options ---- */
+  .options {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.9rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .check {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-family: var(--mono);
+    font-size: var(--font-size-s);
+    letter-spacing: var(--spacing-s);
+    color: var(--text-secondary);
+    cursor: pointer;
+    user-select: none;
+  }
+  .check input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .check .box {
+    width: 0.75rem;
+    height: 0.75rem;
+    border: 1px solid var(--text-tertiary);
+    border-radius: 4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.15s ease-out;
+  }
+  .check input:checked + .box {
+    background: var(--text-primary);
+    border-color: var(--text-primary);
+  }
+  .check input:checked + .box::after {
+    content: '';
+    width: 0.32rem;
+    height: 0.18rem;
+    border-left: 1.25px solid var(--bg);
+    border-bottom: 1.25px solid var(--bg);
+    transform: rotate(-45deg) translate(0.02rem, -0.04rem);
+  }
+  .check input:focus-visible + .box {
+    outline: 1.5px dashed var(--text-tertiary);
+    outline-offset: 2px;
+  }
+
+  .range {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-family: var(--mono);
+    font-size: var(--font-size-s);
+    letter-spacing: var(--spacing-s);
+    color: var(--text-tertiary);
+    min-width: 0;
+  }
+  .range input {
+    width: 5rem;
+    height: 1rem;
+    margin: 0;
+    accent-color: var(--text-secondary);
+    cursor: pointer;
+  }
+  .range input:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  .stages {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0.2rem;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    font-family: var(--mono);
+    font-size: var(--font-size-s);
+    letter-spacing: -0.04em;
+    color: var(--text-tertiary);
+    opacity: 0.8;
+  }
+  .stages li {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.3rem;
+    text-align: center;
+  }
+  .stages li::before {
+    content: '';
+    width: 100%;
+    height: 1px;
+    background: var(--border);
+    transition: background 0.2s ease-out;
+  }
+  .stages li.is-active {
+    color: var(--text-primary);
+    opacity: 1;
+  }
+  .stages li.is-active::before {
+    background: var(--text-primary);
+  }
+
+  /* ---- chat ---- */
+  .chat-panel[hidden] {
+    display: none;
+  }
+  .chat-log {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    max-height: 12rem;
+    overflow-y: auto;
+    margin-bottom: 0.6rem;
+  }
+  .chat-msg {
+    font-size: var(--font-size-s);
+    line-height: 1.45;
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+  .chat-msg--user {
+    align-self: flex-end;
+    max-width: 88%;
+    padding: 0.4rem 0.55rem;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--code-bg);
+    color: var(--text-primary);
+  }
+  .chat-msg--assistant {
+    align-self: flex-start;
+    max-width: 100%;
+    padding-left: 0.55rem;
+    border-left: 1px solid var(--border);
+  }
+  .chat-msg--error {
+    color: var(--text-primary);
+  }
+  .chat-msg--error::before {
+    content: '! ';
+    color: var(--text-tertiary);
+  }
+  .chat-msg--caption {
+    align-self: flex-start;
+    font-family: var(--mono);
+    font-size: var(--font-size-s);
+    letter-spacing: var(--spacing-s);
+    color: var(--text-tertiary);
+  }
+  .chat-status {
+    margin: 0 0 0.55rem;
+    font-family: var(--mono);
+    font-size: var(--font-size-s);
+    line-height: 1.45;
+    letter-spacing: var(--spacing-s);
+    color: var(--text-tertiary);
+  }
+  .chat-status:empty {
+    display: none;
+  }
+  .chat-row {
+    display: flex;
+    gap: 0.4rem;
+    align-items: center;
+  }
+  .chat-input {
+    flex: 1;
+    min-width: 0;
+    padding: 0.45rem 0.55rem;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--code-bg);
+    font-family: var(--mono);
+    font-size: var(--font-size-s);
+    color: var(--text-primary);
+  }
+  .chat-input::placeholder {
+    color: var(--text-tertiary);
+  }
+  .chat-input:focus-visible {
+    outline: 1.5px dashed var(--text-tertiary);
+    outline-offset: 2px;
+  }
+  .chat-input:disabled {
+    opacity: 0.55;
+  }
+  .chat-btn {
+    padding: 0.45rem 0.55rem;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--code-bg);
+    font-family: var(--mono);
+    font-size: var(--font-size-s);
+    letter-spacing: var(--spacing-s);
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition:
+      border-color 0.15s ease-out,
+      color 0.15s ease-out;
+  }
+  .chat-btn:hover:not(:disabled) {
+    border-color: var(--text-tertiary);
+    color: var(--text-primary);
+  }
+  .chat-btn:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+
+  /* ---- stage readout ---- */
+  .readout {
+    position: fixed;
+    right: 1.5rem;
+    bottom: 1.25rem;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    font-family: var(--mono);
+    font-size: var(--font-size-s);
+    letter-spacing: var(--spacing-s);
+    color: var(--text-tertiary);
+    pointer-events: none;
+    user-select: none;
+  }
+  .sep {
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: var(--text-tertiary);
+    opacity: 0.7;
+  }
+
+  .fallback {
+    position: fixed;
+    inset: 0;
+    z-index: 15;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.5rem;
+    text-align: center;
+    font-family: var(--mono);
+    font-size: var(--font-size-s);
+    color: var(--text-secondary);
+    pointer-events: auto;
+  }
+  .fallback[hidden] {
+    display: none;
+  }
+
+  @media (max-width: 640px) {
+    :global(html.lidar-page .page-content > div:has(> header)) {
+      padding: 0.9rem 1.1rem;
+    }
+    .console {
+      top: 4.1rem;
+      left: 0.75rem;
+    }
+    .readout {
+      left: 0.9rem;
+      right: auto;
+      bottom: 0.8rem;
+    }
+    .hint,
+    .sep {
+      display: none;
+    }
+  }
+
+  @media (max-height: 640px) {
+    .console {
+      top: 4.1rem;
+    }
+    .view-block {
+      display: none;
+    }
+    .block {
+      padding-top: 0.65rem;
+      padding-bottom: 0.65rem;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .progress-fill,
+    .back,
+    .toggle,
+    .dropzone,
+    .clear,
+    .chat-btn,
+    .stages li::before,
+    .check .box {
+      transition: none;
+    }
+  }
+</style>
+
+<script>
+  import * as THREE from 'three'
+  import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+
+  const API_BASE = ((import.meta.env.PUBLIC_LIDAR_API as string | undefined) || 'http://127.0.0.1:7860').replace(
+    /\/+$/,
+    ''
+  )
+  const MAX_UPLOAD_MB = 1000
+  const LIDAR_MAX = MAX_UPLOAD_MB * 1024 * 1024
+  const MIN_LAS_BYTES = 227
+
+  type Cleanup = () => void
+  let cleanup: Cleanup | null = null
+
+  const formatBytes = (bytes: number) => {
+    if (bytes < 1024) return `${bytes} B`
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+  }
+
+  function initScene(canvas: HTMLCanvasElement, readout: HTMLElement | null) {
+    const fallback = document.querySelector<HTMLElement>('[data-fallback]')
+    const gridToggle = document.querySelector<HTMLInputElement>('[data-grid-toggle]')
+    const sizeInput = document.querySelector<HTMLInputElement>('[data-size]')
+
+    let renderer: THREE.WebGLRenderer
+    try {
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true })
+    } catch {
+      if (fallback) fallback.hidden = false
+      return null
+    }
+
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
+    renderer.setClearColor(0x000000, 0)
+
+    const scene = new THREE.Scene()
+    const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 900)
+    camera.position.set(16, 11, 16)
+
+    const controls = new OrbitControls(camera, canvas)
+    controls.target.set(0, 0, 0)
+    controls.enableDamping = !reduceMotion
+    controls.dampingFactor = 0.07
+    controls.minDistance = 4
+    controls.maxDistance = 90
+    controls.maxPolarAngle = Math.PI * 0.495
+    controls.update()
+
+    // Full-area survey grid — a procedural plane spanning the whole viewport.
+    const gridUniforms = {
+      uColor: { value: new THREE.Color(0x8c8c8a) },
+      uOpacity: { value: 0.72 }
+    }
+    const gridGeo = new THREE.PlaneGeometry(600, 600, 1, 1)
+    const gridMat = new THREE.ShaderMaterial({
+      uniforms: gridUniforms,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      vertexShader: /* glsl */ `
+        varying vec2 vGrid;
+        void main() {
+          vec4 world = modelMatrix * vec4(position, 1.0);
+          vGrid = world.xz;
+          gl_Position = projectionMatrix * viewMatrix * world;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform vec3 uColor;
+        uniform float uOpacity;
+        varying vec2 vGrid;
+
+        float gridLines(vec2 p, float size) {
+          vec2 coord = p / size;
+          vec2 g = abs(fract(coord - 0.5) - 0.5) / fwidth(coord);
+          return 1.0 - min(min(g.x, g.y), 1.0);
+        }
+
+        void main() {
+          float minor = gridLines(vGrid, 2.0) * 0.2;
+          float major = gridLines(vGrid, 10.0) * 0.42;
+          float a = max(minor, major) * uOpacity;
+          if (a < 0.003) discard;
+          gl_FragColor = vec4(uColor, a);
+        }
+      `
+    })
+    const grid = new THREE.Mesh(gridGeo, gridMat)
+    grid.rotation.x = -Math.PI / 2
+    scene.add(grid)
+
+    // Empty point-cloud placeholder — the backend will fill this later.
+    const cloudGeo = new THREE.BufferGeometry()
+    const cloudMat = new THREE.PointsMaterial({
+      color: 0x5d5d5c,
+      size: 0.03,
+      sizeAttenuation: true,
+      transparent: true,
+      opacity: 0.92
+    })
+    const cloud = new THREE.Points(cloudGeo, cloudMat)
+    scene.add(cloud)
+
+    const applyTheme = () => {
+      const styles = getComputedStyle(document.documentElement)
+      const secondary = styles.getPropertyValue('--text-secondary').trim()
+      const primary = styles.getPropertyValue('--text-primary').trim()
+      if (secondary) gridUniforms.uColor.value.set(secondary)
+      if (primary) cloudMat.color.set(primary)
+    }
+    applyTheme()
+
+    const themeObserver = new MutationObserver(applyTheme)
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
+
+    const onGridToggle = () => {
+      if (gridToggle) grid.visible = gridToggle.checked
+    }
+    const onSizeInput = () => {
+      if (sizeInput) cloudMat.size = parseFloat(sizeInput.value)
+    }
+    gridToggle?.addEventListener('change', onGridToggle)
+    sizeInput?.addEventListener('input', onSizeInput)
+    onGridToggle()
+
+    const resize = () => {
+      const w = window.innerWidth
+      const h = window.innerHeight
+      renderer.setSize(w, h, false)
+      camera.aspect = w / h
+      camera.updateProjectionMatrix()
+    }
+    window.addEventListener('resize', resize)
+    resize()
+
+    let raf = 0
+    const frame = () => {
+      controls.update()
+      renderer.render(scene, camera)
+      raf = requestAnimationFrame(frame)
+    }
+    raf = requestAnimationFrame(frame)
+
+    return () => {
+      cancelAnimationFrame(raf)
+      window.removeEventListener('resize', resize)
+      themeObserver.disconnect()
+      controls.dispose()
+      gridGeo.dispose()
+      gridMat.dispose()
+      cloudGeo.dispose()
+      cloudMat.dispose()
+      renderer.dispose()
+      if (readout) readout.textContent = 'empty scene · 0 points'
+    }
+  }
+
+  function init() {
+    cleanup?.()
+    cleanup = null
+
+    const canvas = document.querySelector<HTMLCanvasElement>('[data-canvas]')
+    if (!canvas) return
+    document.documentElement.classList.add('lidar-page')
+
+    const readout = document.querySelector<HTMLElement>('[data-readout]')
+    const input = document.querySelector<HTMLInputElement>('[data-input]')
+    const dropzone = document.querySelector<HTMLElement>('[data-dropzone]')
+    const errorEl = document.querySelector<HTMLElement>('[data-error]')
+    const tileBlock = document.querySelector<HTMLElement>('[data-tile-block]')
+    const kindEl = document.querySelector<HTMLElement>('[data-kind]')
+    const nameEl = document.querySelector<HTMLElement>('[data-name]')
+    const metaEl = document.querySelector<HTMLElement>('[data-meta]')
+    const clearBtn = document.querySelector<HTMLButtonElement>('[data-clear]')
+    const progress = document.querySelector<HTMLElement>('[data-progress]')
+    const progressFill = document.querySelector<HTMLElement>('[data-progress-fill]')
+    const runEl = document.querySelector<HTMLElement>('[data-run]')
+    const toggleBtn = document.querySelector<HTMLButtonElement>('[data-toggle]')
+    const toggleLabel = document.querySelector<HTMLElement>('[data-toggle-label]')
+    const bodyEl = document.querySelector<HTMLElement>('[data-body]')
+    const consoleEl = document.querySelector<HTMLElement>('[data-console]')
+    const chatToggle = document.querySelector<HTMLButtonElement>('#chat-toggle')
+    const chatToggleLabel = document.querySelector<HTMLElement>('[data-chat-toggle-label]')
+    const chatPanel = document.querySelector<HTMLElement>('#chat-panel')
+    const chatLog = document.querySelector<HTMLElement>('#chat-log')
+    const chatInput = document.querySelector<HTMLInputElement>('#chat-input')
+    const chatSend = document.querySelector<HTMLButtonElement>('#chat-send')
+    const chatDescribe = document.querySelector<HTMLButtonElement>('#chat-describe')
+    const chatStatus = document.querySelector<HTMLElement>('#chat-status')
+
+    if (!input || !dropzone) return
+
+    const sceneCleanup = initScene(canvas, readout)
+
+    let uploadToken = 0
+    let pollTimer = 0
+
+    const setError = (message: string | null) => {
+      if (!errorEl) return
+      if (!message) {
+        errorEl.hidden = true
+        errorEl.textContent = ''
+        return
+      }
+      errorEl.hidden = false
+      errorEl.textContent = message
+    }
+
+    const setProgress = (value: number) => {
+      const clamped = Math.max(0, Math.min(100, value))
+      if (progressFill) progressFill.style.setProperty('--progress', String(clamped / 100))
+      if (progress) progress.setAttribute('aria-valuenow', String(Math.round(clamped)))
+    }
+
+    const setStage = (stage: string | null) => {
+      document.querySelectorAll<HTMLElement>('[data-stage]').forEach((el) => {
+        el.classList.toggle('is-active', Boolean(stage) && el.dataset.stage === stage)
+      })
+    }
+
+    const setConsoleOpen = (open: boolean) => {
+      if (!bodyEl || !toggleBtn || !toggleLabel) return
+      bodyEl.hidden = !open
+      toggleBtn.setAttribute('aria-expanded', String(open))
+      toggleLabel.textContent = open ? 'hide' : 'show'
+    }
+
+    const setRun = (text: string) => {
+      if (runEl) runEl.textContent = text
+    }
+
+    let currentJob: string | null = null
+    let jobDone = false
+    let chatWarmedFor: string | null = null
+    let chatWarming = false
+    let chatSending = false
+    let chatOpen = false
+
+    const setChatStatus = (text: string) => {
+      if (chatStatus) chatStatus.textContent = text
+    }
+
+    const refreshChatControls = () => {
+      // Input unlocks only after warm; send/describe stay live once the job is
+      // done so a click can retry warm after a 409.
+      const inputEnabled = Boolean(
+        currentJob && jobDone && chatWarmedFor === currentJob && !chatWarming && !chatSending
+      )
+      const buttonsEnabled = Boolean(currentJob && jobDone && !chatWarming && !chatSending)
+      if (chatInput) chatInput.disabled = !inputEnabled
+      if (chatSend) chatSend.disabled = !buttonsEnabled
+      if (chatDescribe) chatDescribe.disabled = !buttonsEnabled
+    }
+
+    const appendChat = (kind: 'user' | 'assistant' | 'error' | 'caption', text: string) => {
+      if (!chatLog) return
+      const el = document.createElement('div')
+      el.className = `chat-msg chat-msg--${kind}`
+      el.textContent = text
+      chatLog.appendChild(el)
+      chatLog.scrollTop = chatLog.scrollHeight
+    }
+
+    const resetChat = () => {
+      currentJob = null
+      jobDone = false
+      chatWarmedFor = null
+      if (chatLog) chatLog.textContent = ''
+      setChatStatus('')
+      refreshChatControls()
+    }
+
+    const warmChat = async (): Promise<boolean> => {
+      if (!currentJob || !jobDone) return false
+      if (chatWarmedFor === currentJob) return true
+      if (chatWarming) return false
+      const token = uploadToken
+      const jobId = currentJob
+      chatWarming = true
+      refreshChatControls()
+      setChatStatus('loading chat model…')
+      let warmed = false
+      try {
+        const res = await fetch(`${API_BASE}/jobs/${jobId}/chat/warm`, { method: 'POST' })
+        if (token !== uploadToken || currentJob !== jobId) return false
+        if (res.status === 409) {
+          setChatStatus('pipeline busy — try again')
+        } else if (res.status === 404) {
+          currentJob = null
+          jobDone = false
+          setChatStatus('job expired — upload again')
+        } else if (!res.ok) {
+          setChatStatus(`chat model failed to load (${res.status}) — try again`)
+        } else {
+          chatWarmedFor = jobId
+          setChatStatus('')
+          warmed = true
+        }
+      } catch {
+        if (token === uploadToken && currentJob === jobId) {
+          setChatStatus('chat model unreachable — try again')
+        }
+      } finally {
+        chatWarming = false
+        refreshChatControls()
+      }
+      return warmed
+    }
+
+    const sendChat = async (caption: boolean) => {
+      if (chatSending || chatWarming) return
+      const typed = chatInput?.value.trim() ?? ''
+      const question = caption ? typed || 'Describe this tile.' : typed
+      if (!question) return
+      if (!currentJob || !jobDone) {
+        setChatStatus('chat unlocks when the pipeline finishes')
+        return
+      }
+      if (chatWarmedFor !== currentJob) {
+        if (!(await warmChat())) return
+      }
+      const token = uploadToken
+      const jobId = currentJob
+      appendChat('user', question)
+      if (chatInput) chatInput.value = ''
+      chatSending = true
+      refreshChatControls()
+      setChatStatus(caption ? 'captioning the tile — this can take a while…' : '')
+      try {
+        const res = await fetch(`${API_BASE}/jobs/${jobId}/ask`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ question, segment_id: null, caption })
+        })
+        if (token !== uploadToken || currentJob !== jobId) return
+        if (res.status === 409) {
+          chatWarmedFor = null
+          appendChat('error', 'pipeline busy — try again')
+          setChatStatus('pipeline busy — try again')
+          if (chatInput && !chatInput.value) chatInput.value = typed
+          return
+        }
+        if (res.status === 404) {
+          currentJob = null
+          jobDone = false
+          chatWarmedFor = null
+          appendChat('error', 'job expired — upload again')
+          return
+        }
+        if (!res.ok) {
+          const info = await res.json().catch(() => ({}))
+          if (token !== uploadToken || currentJob !== jobId) return
+          appendChat('error', info.detail || info.error || `request failed (${res.status})`)
+          if (chatInput && !chatInput.value) chatInput.value = typed
+          return
+        }
+        const data = await res.json()
+        if (token !== uploadToken || currentJob !== jobId) return
+        appendChat('assistant', data.answer || '')
+        if (data.caption) appendChat('caption', data.caption)
+        setChatStatus('')
+      } catch {
+        if (token !== uploadToken || currentJob !== jobId) return
+        appendChat('error', 'backend unreachable — try again')
+        if (chatInput && !chatInput.value) chatInput.value = typed
+      } finally {
+        chatSending = false
+        refreshChatControls()
+      }
+    }
+
+    const abortUpload = () => {
+      uploadToken += 1
+      if (pollTimer) {
+        clearTimeout(pollTimer)
+        pollTimer = 0
+      }
+    }
+
+    const clearFile = () => {
+      abortUpload()
+      input.value = ''
+      if (tileBlock) tileBlock.hidden = true
+      if (nameEl) {
+        nameEl.textContent = '—'
+        nameEl.removeAttribute('title')
+      }
+      if (metaEl) metaEl.textContent = '—'
+      if (kindEl) {
+        kindEl.hidden = false
+        kindEl.textContent = 'LAS'
+      }
+      setError(null)
+      resetChat()
+      setProgress(0)
+      setStage(null)
+      setRun('idle')
+      if (readout) readout.textContent = 'empty scene · 0 points'
+      dropzone.classList.remove('is-dragover')
+      if (consoleEl) consoleEl.classList.remove('is-dragover')
+    }
+
+    const showLidar = (file: File) => {
+      const ext = file.name.toLowerCase().endsWith('.laz') ? 'LAZ' : 'LAS'
+      if (kindEl) {
+        kindEl.hidden = false
+        kindEl.textContent = ext
+      }
+      if (nameEl) {
+        nameEl.textContent = file.name
+        nameEl.title = file.name
+      }
+      if (metaEl) metaEl.textContent = `${ext} · ${formatBytes(file.size)}`
+      if (tileBlock) tileBlock.hidden = false
+      setStage('preview')
+      setProgress(0)
+    }
+
+    const pollJob = (jobId: string, token: number) => {
+      const tick = async () => {
+        if (token !== uploadToken) return
+        try {
+          const res = await fetch(`${API_BASE}/jobs/${jobId}`)
+          if (token !== uploadToken) return
+          if (res.status === 404) {
+            setRun('job expired')
+            setError('backend forgot this job — it restarted. Upload again.')
+            return
+          }
+          if (!res.ok) throw new Error(String(res.status))
+          const job = await res.json()
+          if (token !== uploadToken) return
+          if (job.error) {
+            setRun('error')
+            setError(job.error)
+            return
+          }
+          if (job.done) {
+            currentJob = jobId
+            jobDone = true
+            if (chatOpen && chatWarmedFor !== jobId) void warmChat()
+            setStage('meta')
+            setProgress(100)
+            const points = job.points == null ? '—' : Number(job.points).toLocaleString()
+            setRun(`done · ${points} pts`)
+            if (readout) readout.textContent = `${job.filename} · ${points} points`
+            return
+          }
+          if (job.stage) setStage(job.stage)
+          setProgress(50 + Math.round((Number(job.progress) / 100) * 50))
+          setRun(`${job.stage} · ${job.progress}%`)
+          pollTimer = window.setTimeout(tick, 500)
+        } catch {
+          if (token !== uploadToken) return
+          setRun('backend unreachable')
+          setError(`lost contact with ${API_BASE}`)
+        }
+      }
+      pollTimer = window.setTimeout(tick, 400)
+    }
+
+    const uploadLidar = async (file: File) => {
+      abortUpload()
+      const token = uploadToken
+      resetChat()
+      setError(null)
+      setStage('preview')
+      setProgress(0)
+      setRun('initializing')
+      if (readout) readout.textContent = `uploading · ${formatBytes(file.size)}`
+
+      let initRes: Response
+      try {
+        initRes = await fetch(`${API_BASE}/upload/init`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ filename: file.name, size: file.size })
+        })
+      } catch {
+        if (token !== uploadToken) return
+        setRun('backend unreachable')
+        setError(`backend unreachable at ${API_BASE} — run server/ or set PUBLIC_LIDAR_API`)
+        return
+      }
+
+      if (!initRes.ok) {
+        const info = await initRes.json().catch(() => ({}))
+        if (token !== uploadToken) return
+        setRun('rejected')
+        setError(info.error || `backend rejected the file (${initRes.status})`)
+        return
+      }
+
+      const init = await initRes.json()
+      if (token !== uploadToken) return
+      const jobId: string = init.job_id
+      const chunkSize: number = init.chunk_size
+      const total = file.size
+
+      for (let offset = 0, index = 0; offset < total; offset += chunkSize, index += 1) {
+        if (token !== uploadToken) return
+        const sent = Math.min(offset + chunkSize, total)
+        let res: Response
+        try {
+          res = await fetch(`${API_BASE}/upload/chunk/${jobId}/${index}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/octet-stream' },
+            body: file.slice(offset, sent)
+          })
+        } catch {
+          if (token !== uploadToken) return
+          setRun('upload failed')
+          setError('upload failed — connection lost. try again.')
+          return
+        }
+        if (!res.ok) {
+          const info = await res.json().catch(() => ({}))
+          if (token !== uploadToken) return
+          setRun('upload failed')
+          setError(info.error || `chunk ${index} rejected (${res.status})`)
+          return
+        }
+        setProgress((sent / total) * 50)
+        setRun(`uploading ${Math.round((sent / total) * 100)}%`)
+      }
+
+      try {
+        const res = await fetch(`${API_BASE}/upload/complete`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ job_id: jobId })
+        })
+        if (!res.ok) {
+          const info = await res.json().catch(() => ({}))
+          if (token !== uploadToken) return
+          setRun('rejected')
+          setError(info.error || 'upload could not be completed')
+          return
+        }
+      } catch {
+        if (token !== uploadToken) return
+        setRun('backend unreachable')
+        setError('backend unreachable while completing the upload.')
+        return
+      }
+
+      setRun('queued · running pipeline')
+      pollJob(jobId, token)
+    }
+
+    const handleFile = (file: File) => {
+      setError(null)
+      const lowerName = file.name.toLowerCase()
+      const isLas = lowerName.endsWith('.las')
+      const isLaz = lowerName.endsWith('.laz')
+
+      if (!isLas && !isLaz) {
+        input.value = ''
+        setError('unsupported file — use a .las or .laz tile')
+        return
+      }
+      if (file.size > LIDAR_MAX) {
+        input.value = ''
+        setError(`file is larger than ${MAX_UPLOAD_MB} MB (${formatBytes(file.size)})`)
+        return
+      }
+      if (file.size < MIN_LAS_BYTES) {
+        input.value = ''
+        setError('file is too small to be a LAS tile')
+        return
+      }
+
+      showLidar(file)
+      void uploadLidar(file)
+    }
+
+    const onInputChange = () => {
+      const file = input.files?.[0]
+      if (file) handleFile(file)
+    }
+
+    const onDragLeave = (event: DragEvent) => {
+      if (event.relatedTarget && dropzone.contains(event.relatedTarget as Node)) return
+      if (event.clientX === 0 && event.clientY === 0) dropzone.classList.remove('is-dragover')
+    }
+    const onWindowDragOver = (event: DragEvent) => {
+      if (!event.dataTransfer?.types.includes('Files')) return
+      event.preventDefault()
+      dropzone.classList.add('is-dragover')
+    }
+    const onWindowDrop = (event: DragEvent) => {
+      if (!event.dataTransfer?.files?.length) return
+      event.preventDefault()
+      dropzone.classList.remove('is-dragover')
+      void handleFile(event.dataTransfer.files[0])
+    }
+    const onClear = () => clearFile()
+    const onToggle = () => setConsoleOpen(Boolean(bodyEl?.hidden))
+    const onChatToggle = () => {
+      if (!chatPanel || !chatToggle || !chatToggleLabel) return
+      chatOpen = chatPanel.hasAttribute('hidden')
+      chatPanel.hidden = !chatOpen
+      chatToggle.setAttribute('aria-expanded', String(chatOpen))
+      chatToggleLabel.textContent = chatOpen ? 'hide' : 'show'
+      if (chatOpen) {
+        if (currentJob && jobDone && chatWarmedFor !== currentJob) {
+          void warmChat()
+        } else if (!jobDone && !chatWarming) {
+          setChatStatus('chat unlocks when the pipeline finishes')
+        }
+      }
+    }
+    const onChatSend = () => void sendChat(false)
+    const onChatDescribe = () => void sendChat(true)
+    const onChatKeydown = (event: KeyboardEvent) => {
+      if (event.key === 'Enter') {
+        event.preventDefault()
+        void sendChat(false)
+      }
+    }
+
+    input.addEventListener('change', onInputChange)
+    clearBtn?.addEventListener('click', onClear)
+    toggleBtn?.addEventListener('click', onToggle)
+    chatToggle?.addEventListener('click', onChatToggle)
+    chatSend?.addEventListener('click', onChatSend)
+    chatDescribe?.addEventListener('click', onChatDescribe)
+    chatInput?.addEventListener('keydown', onChatKeydown)
+    refreshChatControls()
+    window.addEventListener('dragover', onWindowDragOver)
+    window.addEventListener('drop', onWindowDrop)
+    dropzone.addEventListener('dragleave', onDragLeave)
+
+    const isShort = window.innerHeight < 560
+    setConsoleOpen(!isShort)
+
+    cleanup = () => {
+      document.documentElement.classList.remove('lidar-page')
+      sceneCleanup?.()
+      input.removeEventListener('change', onInputChange)
+      clearBtn?.removeEventListener('click', onClear)
+      toggleBtn?.removeEventListener('click', onToggle)
+      chatToggle?.removeEventListener('click', onChatToggle)
+      chatSend?.removeEventListener('click', onChatSend)
+      chatDescribe?.removeEventListener('click', onChatDescribe)
+      chatInput?.removeEventListener('keydown', onChatKeydown)
+      window.removeEventListener('dragover', onWindowDragOver)
+      window.removeEventListener('drop', onWindowDrop)
+      dropzone.removeEventListener('dragleave', onDragLeave)
+      clearFile()
+    }
+  }
+
+  document.addEventListener('astro:page-load', init)
+  document.addEventListener('astro:before-swap', () => {
+    cleanup?.()
+    cleanup = null
+  })
+</script>
