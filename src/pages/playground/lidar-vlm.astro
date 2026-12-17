@@ -881,10 +881,11 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
     grid.rotation.x = -Math.PI / 2
     scene.add(grid)
 
-    // Empty point-cloud placeholder — the backend will fill this later.
+    // Point cloud filled from backend views (preview/ground/segment .bin).
     const cloudGeo = new THREE.BufferGeometry()
     const cloudMat = new THREE.PointsMaterial({
-      color: 0x5d5d5c,
+      color: 0xffffff,
+      vertexColors: true,
       size: 0.03,
       sizeAttenuation: true,
       transparent: true,
@@ -896,9 +897,8 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
     const applyTheme = () => {
       const styles = getComputedStyle(document.documentElement)
       const secondary = styles.getPropertyValue('--text-secondary').trim()
-      const primary = styles.getPropertyValue('--text-primary').trim()
       if (secondary) gridUniforms.uColor.value.set(secondary)
-      if (primary) cloudMat.color.set(primary)
+      // Cloud vertex colors are a fixed grayscale ramp (visible on both themes).
     }
     applyTheme()
 
@@ -933,7 +933,32 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
     }
     raf = requestAnimationFrame(frame)
 
-    return () => {
+    const loadView = (positions: Float32Array, colors: Float32Array, radius: number) => {
+      cloudGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+      cloudGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+      cloudGeo.computeBoundingSphere()
+      if (radius > 0) {
+        const fov = THREE.MathUtils.degToRad(camera.fov)
+        const dist = THREE.MathUtils.clamp((radius / Math.tan(fov / 2)) * 1.15, 8, 4000)
+        const dir = camera.position.clone().sub(controls.target).normalize()
+        controls.target.set(0, 0, 0)
+        camera.position.copy(dir.multiplyScalar(dist))
+        camera.near = Math.max(0.1, dist / 1000)
+        camera.far = Math.max(900, dist * 4)
+        camera.updateProjectionMatrix()
+        controls.minDistance = Math.max(1, dist / 50)
+        controls.maxDistance = Math.max(90, dist * 2)
+        controls.update()
+      }
+    }
+
+    const clearView = () => {
+      cloudGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(0), 3))
+      cloudGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(0), 3))
+      cloudGeo.boundingSphere = null
+    }
+
+    const dispose = () => {
       cancelAnimationFrame(raf)
       window.removeEventListener('resize', resize)
       themeObserver.disconnect()
@@ -945,6 +970,8 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
       renderer.dispose()
       if (readout) readout.textContent = 'empty scene · 0 points'
     }
+
+    return { dispose, loadView, clearView }
   }
 
   function init() {
@@ -982,7 +1009,7 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
 
     if (!input || !dropzone) return
 
-    const sceneCleanup = initScene(canvas, readout)
+    const scene = initScene(canvas, readout)
 
     let uploadToken = 0
     let pollTimer = 0
@@ -1027,6 +1054,7 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
     let chatWarming = false
     let chatSending = false
     let chatOpen = false
+    let loadedViewKey = ''
 
     const setChatStatus = (text: string) => {
       if (chatStatus) chatStatus.textContent = text
@@ -1057,6 +1085,8 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
       currentJob = null
       jobDone = false
       chatWarmedFor = null
+      loadedViewKey = ''
+      scene?.clearView()
       if (chatLog) chatLog.textContent = ''
       setChatStatus('')
       refreshChatControls()
@@ -1208,6 +1238,57 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
       setProgress(0)
     }
 
+    // Backend view records: 3x float32 (centered xyz), uint8 height,
+    // uint8 class, then int32 fields (segment view). Height byte -> gray ramp.
+    const VIEW_BY_STAGE: Record<string, string> = {
+      preview: 'preview',
+      ground: 'ground',
+      raster: 'ground',
+      segment: 'segment',
+      meta: 'segment'
+    }
+
+    const loadViewData = async (jobId: string, view: string, token: number) => {
+      if (!scene) return
+      const key = `${jobId}:${view}`
+      if (loadedViewKey === key) return
+      loadedViewKey = key
+      try {
+        const metaRes = await fetch(`${API_BASE}/jobs/${jobId}/views/${view}.json`)
+        if (!metaRes.ok || token !== uploadToken) return
+        const meta = await metaRes.json()
+        const count = Number(meta.count || 0)
+        const fields: string[] = Array.isArray(meta.fields) ? meta.fields : []
+        if (!count) return
+        const binRes = await fetch(`${API_BASE}/jobs/${jobId}/views/${view}.bin`)
+        if (!binRes.ok || token !== uploadToken) return
+        const buf = await binRes.arrayBuffer()
+        const stride = 14 + fields.length * 4
+        if (buf.byteLength < count * stride) return
+        const dv = new DataView(buf)
+        const positions = new Float32Array(count * 3)
+        const colors = new Float32Array(count * 3)
+        for (let i = 0; i < count; i++) {
+          const off = i * stride
+          const x = dv.getFloat32(off, true)
+          const yNorth = dv.getFloat32(off + 4, true)
+          const zUp = dv.getFloat32(off + 8, true)
+          positions[i * 3] = x
+          positions[i * 3 + 1] = zUp
+          positions[i * 3 + 2] = -yNorth
+          const gray = 0.25 + 0.6 * (dv.getUint8(off + 12) / 255)
+          colors[i * 3] = gray
+          colors[i * 3 + 1] = gray
+          colors[i * 3 + 2] = gray
+        }
+        const size = Array.isArray(meta.size) ? meta.size.map(Number) : []
+        const radius = size.length >= 2 ? 0.5 * Math.hypot(size[0] || 0, size[1] || 0) : 0
+        scene.loadView(positions, colors, radius)
+      } catch {
+        if (loadedViewKey === key) loadedViewKey = ''
+      }
+    }
+
     const pollJob = (jobId: string, token: number) => {
       const tick = async () => {
         if (token !== uploadToken) return
@@ -1226,6 +1307,10 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
             setRun('error')
             setError(job.error)
             return
+          }
+          const desiredView = VIEW_BY_STAGE[job.done ? 'meta' : String(job.stage || '')]
+          if (desiredView && job.views?.[desiredView] !== false) {
+            void loadViewData(jobId, desiredView, token)
           }
           if (job.done) {
             currentJob = jobId
@@ -1428,7 +1513,7 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
 
     cleanup = () => {
       document.documentElement.classList.remove('lidar-page')
-      sceneCleanup?.()
+      scene?.dispose()
       input.removeEventListener('change', onInputChange)
       clearBtn?.removeEventListener('click', onClear)
       toggleBtn?.removeEventListener('click', onToggle)
