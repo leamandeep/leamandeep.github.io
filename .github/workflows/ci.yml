@@ -28,3 +28,5 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
+        env:
+          PUBLIC_LIDAR_API: ${{ secrets.PUBLIC_LIDAR_API }}

@@ -45,6 +45,7 @@ jobs:
       - run: pnpm build
         env:
           BASE_PATH: ${{ steps.pages.outputs.base_path }}
+          PUBLIC_LIDAR_API: ${{ secrets.PUBLIC_LIDAR_API }}
 
       - uses: actions/upload-pages-artifact@v3
         with:
