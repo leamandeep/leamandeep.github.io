@@ -5,6 +5,10 @@ dist/
 # Generated types
 .astro/
 
+docs/
+.opencode
+
+server/**
 # Dependencies
 node_modules/
 

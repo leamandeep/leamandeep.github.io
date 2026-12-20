@@ -2,6 +2,7 @@
 import IndexLayout from '@/layouts/IndexLayout.astro'
 import Hero from '@/components/widgets/Hero.astro'
 import LogIndex from '@/components/widgets/LogIndex.astro'
+import PlaygroundEntry from '@/components/widgets/PlaygroundEntry.astro'
 import { themeConfig } from '@/config'
 import { getSortedFilteredPosts } from '@/utils/draft'
 import { personJsonLd } from '@/utils/seo'
@@ -10,9 +11,9 @@ const posts = await getSortedFilteredPosts()
 const byType = (t: string) => posts.filter((p) => p.data.logType === t)
 
 const sections = [
-  { id: 'playground', label: 'playground', posts: byType('playground') },
-  { id: 'work', label: 'work', posts: byType('work') },
-  { id: 'writing', label: 'writing', posts: byType('reading') }
+  { id: 'playground', label: 'playground', posts: byType('playground'), manual: 1 },
+  { id: 'work', label: 'work', posts: byType('work'), manual: 0 },
+  { id: 'writing', label: 'writing', posts: byType('reading'), manual: 0 }
 ]
 ---
 
@@ -30,7 +31,7 @@ const sections = [
           <div class="section-head">
             <h2 class="section-title">
               {section.label}
-              <span class="count">{section.posts.length}</span>
+              <span class="count">{section.posts.length + section.manual}</span>
             </h2>
             <a class="all-link" href={`/${section.id}/`}>
               all {section.label}{' '}
@@ -39,7 +40,8 @@ const sections = [
               </span>
             </a>
           </div>
-          <LogIndex posts={section.posts} />
+          {section.id === 'playground' && <PlaygroundEntry index={1} />}
+          <LogIndex posts={section.posts} startIndex={section.manual} />
         </section>
       ))
     }

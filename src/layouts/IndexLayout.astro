@@ -15,6 +15,7 @@ const { title, description, jsonLd } = Astro.props
   <div class="page-content">
     <GradientMask />
     <div>
+      <slot name="top-banner" />
       <Header />
     </div>
     <main>

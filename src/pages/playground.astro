@@ -3,6 +3,7 @@ import { themeConfig } from '@/config'
 import IndexLayout from '@/layouts/IndexLayout.astro'
 import { getSortedFilteredPosts } from '@/utils/draft'
 import LogIndex from '@/components/widgets/LogIndex.astro'
+import PlaygroundEntry from '@/components/widgets/PlaygroundEntry.astro'
 
 const posts = await getSortedFilteredPosts()
 const playgroundPosts = posts.filter((post) => post.data.logType === 'playground')
@@ -14,9 +15,10 @@ const playgroundPosts = posts.filter((post) => post.data.logType === 'playground
 >
   <main>
     <h1 class="page-heading">
-      playground <span class="count">{playgroundPosts.length}</span>
+      playground <span class="count">{playgroundPosts.length + 1}</span>
     </h1>
-    <LogIndex posts={playgroundPosts} />
+    <PlaygroundEntry index={1} />
+    <LogIndex posts={playgroundPosts} baseDelay={0.08} startIndex={1} />
   </main>
 </IndexLayout>
 

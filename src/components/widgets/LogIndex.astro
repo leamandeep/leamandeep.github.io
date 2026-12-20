@@ -11,9 +11,11 @@ interface Props {
   posts: CollectionEntry<'posts'>[]
   /** stagger delay offset so multiple lists on one page don't fire at once */
   baseDelay?: number
+  /** numbers continue after manually listed entries */
+  startIndex?: number
 }
 
-const { posts, baseDelay = 0 } = Astro.props as Props
+const { posts, baseDelay = 0, startIndex = 0 } = Astro.props as Props
 const sorted = [...posts].sort((a, b) => b.data.publishDate.valueOf() - a.data.publishDate.valueOf())
 ---
 
@@ -22,19 +24,17 @@ const sorted = [...posts].sort((a, b) => b.data.publishDate.valueOf() - a.data.p
     <p class="empty">nothing here yet</p>
   ) : (
     <ol class="index">
-      {
-        sorted.map((post, i) => (
-          <li class="row" style={`--i: ${i}; --base: ${baseDelay}s`}>
-            <a href={`/${post.id}/`}>
-              <span class="num">{String(i + 1).padStart(2, '0')}</span>
-              <span class="title">{post.data.title}</span>
-              <time class="date" datetime={post.data.publishDate.toISOString().slice(0, 10)}>
-                {formatDate(post.data.publishDate)}
-              </time>
-            </a>
-          </li>
-        ))
-      }
+      {sorted.map((post, i) => (
+        <li class="row" style={`--i: ${i}; --base: ${baseDelay}s`}>
+          <a href={`/${post.id}/`}>
+            <span class="num">{String(startIndex + i + 1).padStart(2, '0')}</span>
+            <span class="title">{post.data.title}</span>
+            <time class="date" datetime={post.data.publishDate.toISOString().slice(0, 10)}>
+              {formatDate(post.data.publishDate)}
+            </time>
+          </a>
+        </li>
+      ))}
     </ol>
   )
 }

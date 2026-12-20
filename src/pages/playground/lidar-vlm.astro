@@ -7,6 +7,17 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
   title={`lidar-vlm playground · ${themeConfig.site.title}`}
   description={`Upload a LAS/LAZ tile to the lidar-vlm playground — a LiDAR point cloud and language model experiment by ${themeConfig.site.author}.`}
 >
+  <section slot="top-banner" class="demo-banner" aria-label="About this demo">
+    <p class="demo-note">
+      <strong>Experimental research demo.</strong> Instance segmentation and chat are still under active research and may
+      be incomplete.
+    </p>
+    <p class="demo-note">
+      Data credit:
+      <a class="credit-link" href="https://3dtrees.earth" target="_blank" rel="noopener noreferrer">3Dtrees.earth ↗</a>
+    </p>
+  </section>
+
   <main class="pg">
     <canvas class="stage-canvas" data-canvas aria-label="3D point cloud viewport"></canvas>
 
@@ -64,8 +75,12 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
                 stroke-linejoin="round"></path>
             </svg>
             <span class="dz-main">drop file or <span class="action">browse</span></span>
-            <span class="dz-rule">las/laz ≤ 1000 MB</span>
+            <span class="dz-rule">las/laz ≤ 100 MB</span>
           </label>
+          <div class="samples" data-samples hidden>
+            <span class="label dim">or try preloaded data</span>
+            <div class="sample-list" data-sample-list></div>
+          </div>
           <p class="error" data-error role="alert" hidden></p>
         </section>
 
@@ -97,16 +112,42 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
               <span>point size</span>
               <input
                 type="range"
-                min="0.005"
+                min="0.001"
                 max="0.2"
-                step="0.005"
+                step="0.001"
                 value="0.03"
                 aria-label="Point size"
                 data-size
                 disabled
               />
+              <output class="range-value" data-size-value>0.030</output>
+            </label>
+            <label class="range">
+              <span>voxel</span>
+              <input
+                type="range"
+                min="0.1"
+                max="2"
+                step="0.05"
+                value="0.3"
+                aria-label="Voxel size"
+                data-voxel
+                disabled
+              />
+              <output class="range-value" data-voxel-value>0.30 m</output>
+            </label>
+            <label class="pick">
+              <span>color</span>
+              <select data-mode aria-label="Color mode" disabled>
+                <option value="elevation">elevation</option>
+                <option value="semantic">semantic</option>
+                <option value="instance">instance</option>
+                <option value="rgb">rgb</option>
+              </select>
             </label>
           </div>
+          <p class="voxel-note" data-voxel-note role="status" hidden></p>
+          <div class="legend" data-legend aria-live="polite"></div>
           <ol class="stages" aria-label="Pipeline stages">
             <li data-stage="preview">preview</li>
             <li data-stage="ground">ground</li>
@@ -115,40 +156,126 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
             <li data-stage="meta">meta</li>
           </ol>
         </section>
+      </div>
+    </aside>
 
-        <section class="block chat-block" aria-labelledby="chat-label">
-          <div class="block-head">
-            <span class="label" id="chat-label">chat</span>
-            <button class="toggle" type="button" id="chat-toggle" aria-expanded="false" aria-controls="chat-panel">
-              <span data-chat-toggle-label>show</span>
+    <button
+      class="chat-launcher"
+      id="chat-launcher"
+      type="button"
+      aria-controls="chat-dock"
+      aria-expanded="false"
+      hidden
+    >
+      <span class="chat-avatar" aria-hidden="true">
+        <svg viewBox="0 0 16 16" fill="none">
+          <path
+            d="M8 1.75 9.45 6.55 14.25 8 9.45 9.45 8 14.25 6.55 9.45 1.75 8 6.55 6.55 8 1.75Z"
+            stroke="currentColor"
+            stroke-width="1.15"
+            stroke-linejoin="round"></path>
+        </svg>
+      </span>
+      <span class="chat-launcher-text">
+        <span class="chat-launcher-title">chat with this tile</span>
+        <span class="chat-launcher-sub" data-chat-launcher-sub>click to load model</span>
+      </span>
+    </button>
+
+    <aside class="chat-dock" id="chat-dock" aria-label="Chat" hidden>
+      <header class="chat-head">
+        <span class="chat-avatar" aria-hidden="true">
+          <svg viewBox="0 0 16 16" fill="none">
+            <path
+              d="M8 1.75 9.45 6.55 14.25 8 9.45 9.45 8 14.25 6.55 9.45 1.75 8 6.55 6.55 8 1.75Z"
+              stroke="currentColor"
+              stroke-width="1.15"
+              stroke-linejoin="round"></path>
+          </svg>
+        </span>
+        <span class="chat-id">
+          <span class="chat-title">tile chat</span>
+          <span class="chat-state" data-chat-state>grounded in this tile</span>
+        </span>
+        <button class="chat-reload" type="button" id="chat-reload" aria-label="Reload chat model" title="Reload model">
+          <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path
+              d="M13 8a5 5 0 1 1-1.46-3.54M13 3.5V6.5H10"
+              stroke="currentColor"
+              stroke-width="1.25"
+              stroke-linecap="round"
+              stroke-linejoin="round"></path>
+          </svg>
+        </button>
+        <button
+          class="chat-min"
+          type="button"
+          id="chat-collapse"
+          aria-label="Minimize chat"
+          aria-controls="chat-body"
+          aria-expanded="true"
+        >
+          <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M3.5 8h9" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"></path>
+          </svg>
+        </button>
+      </header>
+      <div class="chat-body" id="chat-body">
+        <div class="chat-log" id="chat-log" aria-live="polite">
+          <div class="chat-welcome" data-chat-welcome>
+            <p class="chat-welcome-title">Ask the tile</p>
+            <p class="chat-welcome-copy">
+              Experimental research demo. Answers use computed facts, an image caption, and the chat model — results may
+              be incomplete. Pick a point first to focus a segment.
+            </p>
+          </div>
+        </div>
+        <p class="chat-status" id="chat-status" role="status"></p>
+        <div class="chat-suggestions" id="chat-suggestions" aria-label="Suggested questions">
+          <button class="chat-chip" type="button" data-prompt="What is in this tile?"> what is here? </button>
+          <button class="chat-chip" type="button" data-prompt="Which class covers the most points?">
+            main class?
+          </button>
+          <button class="chat-chip" type="button" data-prompt="Where is the tallest structure?">
+            tallest structure?
+          </button>
+        </div>
+        <div class="chat-composer">
+          <div class="chat-compose-box">
+            <textarea
+              class="chat-input"
+              id="chat-input"
+              rows="1"
+              placeholder="Ask about this tile…"
+              aria-label="Chat question"
+              autocomplete="off"
+              disabled></textarea>
+            <button class="chat-send" type="button" id="chat-send" aria-label="Send question" disabled>
+              <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path
+                  d="M8 12.5V3.5M4.5 7 8 3.5 11.5 7"
+                  stroke="currentColor"
+                  stroke-width="1.4"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"></path>
+              </svg>
             </button>
           </div>
-          <div class="chat-panel" id="chat-panel" hidden>
-            <div class="chat-log" id="chat-log" aria-live="polite"></div>
-            <p class="chat-status" id="chat-status" role="status"></p>
-            <div class="chat-row">
-              <input
-                class="chat-input"
-                id="chat-input"
-                type="text"
-                placeholder="ask about this tile…"
-                aria-label="Chat question"
-                autocomplete="off"
-                disabled
-              />
-              <button class="chat-btn" type="button" id="chat-send" disabled>send</button>
-              <button class="chat-btn" type="button" id="chat-describe" disabled>describe</button>
-            </div>
+          <div class="chat-compose-foot">
+            <button class="chat-describe" type="button" id="chat-describe" disabled> describe tile </button>
+            <span class="chat-hint">enter to send · shift+enter newline</span>
           </div>
-        </section>
+        </div>
       </div>
     </aside>
 
     <div class="readout">
       <span data-readout>empty scene · 0 points</span>
       <span class="sep" aria-hidden="true"></span>
-      <span class="hint">drag to orbit · scroll to zoom</span>
+      <span class="hint">drag to orbit · right-drag to pan · scroll to zoom · click a point</span>
     </div>
+
+    <div class="point-card" data-info hidden></div>
 
     <div class="fallback" data-fallback hidden>3d view unavailable — WebGL is not supported in this browser</div>
   </main>
@@ -198,6 +325,9 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
     display: block;
     width: 100%;
     height: 100%;
+    /* The page wrapper disables pointer events; the viewport must opt back in
+       or OrbitControls never receives drag / wheel / click input. */
+    pointer-events: auto;
     touch-action: none;
     cursor: grab;
   }
@@ -208,10 +338,13 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
   /* ---- floating console ---- */
   .console {
     position: fixed;
-    top: 5.25rem;
+    top: 7.3rem;
     left: clamp(0.75rem, 2vw, 1.5rem);
     z-index: 20;
+    display: flex;
+    flex-direction: column;
     width: min(19rem, calc(100vw - 1.5rem));
+    max-height: calc(100svh - 8.5rem);
     border: 1px solid var(--border);
     border-radius: 10px;
     background: color-mix(in srgb, var(--bg) 86%, transparent);
@@ -315,6 +448,10 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
 
   .console-body {
     border-top: 1px solid var(--border);
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
   .console-body[hidden] {
     display: none;
@@ -395,6 +532,82 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
     letter-spacing: var(--spacing-s);
     color: var(--text-tertiary);
     opacity: 0.85;
+  }
+
+  .demo-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.15rem 1rem;
+    margin-bottom: 0.65rem;
+    padding: 0.4rem 0.7rem;
+    border-radius: 8px;
+    background: var(--mark);
+    color: var(--text-primary);
+  }
+  .demo-note {
+    margin: 0;
+    font-family: var(--mono);
+    font-size: var(--font-size-s);
+    line-height: 1.55;
+    letter-spacing: var(--spacing-s);
+    color: var(--text-secondary);
+  }
+  .demo-note + .demo-note {
+    margin-top: 0;
+  }
+  .demo-note strong {
+    color: var(--text-primary);
+    font-weight: var(--font-weight-bold);
+  }
+  .credit-link {
+    color: var(--text-primary);
+    text-decoration: underline;
+    text-decoration-color: currentColor;
+    text-underline-offset: 3px;
+    transition: color 0.15s ease-out;
+  }
+  .credit-link:hover {
+    color: var(--text-primary);
+    opacity: 0.75;
+  }
+
+  .samples {
+    display: grid;
+    gap: 0.35rem;
+    margin-top: 0.55rem;
+  }
+  .samples[hidden] {
+    display: none;
+  }
+  .sample-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+  }
+  :global(.sample-btn) {
+    width: 100%;
+    padding: 0.35rem 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg);
+    color: var(--text-secondary);
+    font-family: var(--mono);
+    font-size: var(--font-size-s);
+    letter-spacing: var(--spacing-s);
+    text-align: left;
+    cursor: pointer;
+    transition:
+      border-color 0.15s ease-out,
+      color 0.15s ease-out;
+  }
+  :global(.sample-btn:hover:not(:disabled)) {
+    border-color: var(--text-tertiary);
+    color: var(--text-primary);
+  }
+  :global(.sample-btn:disabled) {
+    opacity: 0.5;
+    cursor: default;
   }
 
   .error {
@@ -487,6 +700,7 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
     display: flex;
     align-items: center;
     justify-content: space-between;
+    flex-wrap: wrap;
     gap: 0.9rem;
     margin-bottom: 0.75rem;
   }
@@ -545,7 +759,7 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
     min-width: 0;
   }
   .range input {
-    width: 5rem;
+    width: 4.5rem;
     height: 1rem;
     margin: 0;
     accent-color: var(--text-secondary);
@@ -554,6 +768,86 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
   .range input:disabled {
     opacity: 0.4;
     cursor: default;
+  }
+  .range-value {
+    min-width: 2.9rem;
+    text-align: right;
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+  }
+  .voxel-note {
+    margin: -0.35rem 0 0.65rem;
+    font-family: var(--mono);
+    font-size: var(--font-size-s);
+    line-height: 1.4;
+    letter-spacing: var(--spacing-s);
+    color: var(--text-tertiary);
+  }
+  .voxel-note[hidden] {
+    display: none;
+  }
+
+  .pick {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-family: var(--mono);
+    font-size: var(--font-size-s);
+    letter-spacing: var(--spacing-s);
+    color: var(--text-tertiary);
+  }
+  .pick select {
+    font-family: var(--mono);
+    font-size: var(--font-size-s);
+    letter-spacing: var(--spacing-s);
+    color: var(--text-secondary);
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 0.1rem 0.3rem;
+    cursor: pointer;
+  }
+  .pick select:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+  .pick select:focus-visible {
+    outline: 1.5px dashed var(--text-tertiary);
+    outline-offset: 2px;
+  }
+
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.3rem 0.7rem;
+    margin-bottom: 0.75rem;
+    font-family: var(--mono);
+    font-size: var(--font-size-s);
+    letter-spacing: var(--spacing-s);
+    color: var(--text-tertiary);
+    font-variant-numeric: tabular-nums;
+  }
+  .legend:empty {
+    display: none;
+  }
+  :global(.legend-item) {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    white-space: nowrap;
+  }
+  :global(.legend-swatch) {
+    width: 0.55rem;
+    height: 0.55rem;
+    border-radius: 2px;
+    flex: none;
+    border: 1px solid color-mix(in srgb, var(--text-tertiary) 40%, transparent);
+  }
+  :global(.legend-ramp) {
+    width: 100%;
+    height: 0.35rem;
+    border-radius: 2px;
   }
 
   .stages {
@@ -591,119 +885,464 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
     background: var(--text-primary);
   }
 
-  /* ---- chat ---- */
-  .chat-panel[hidden] {
+  /* ---- chat (opens only after the model is loaded) ---- */
+  .chat-launcher {
+    position: fixed;
+    right: clamp(0.75rem, 2vw, 1.5rem);
+    bottom: 1.25rem;
+    z-index: 21;
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    max-width: min(17rem, calc(100vw - 1.5rem));
+    padding: 0.55rem 0.85rem 0.55rem 0.6rem;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--bg) 92%, transparent);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    color: var(--text-primary);
+    font-family: var(--sans);
+    text-align: left;
+    cursor: pointer;
+    pointer-events: auto;
+    transition:
+      border-color 0.16s ease-out,
+      transform 0.16s ease-out;
+  }
+  .chat-launcher:hover:not(:disabled) {
+    border-color: var(--text-tertiary);
+    transform: translateY(-1px);
+  }
+  .chat-launcher:active:not(:disabled) {
+    transform: translateY(0);
+  }
+  .chat-launcher:disabled {
+    cursor: progress;
+  }
+  .chat-launcher[hidden],
+  .chat-dock[hidden] {
     display: none;
   }
-  .chat-log {
-    display: flex;
-    flex-direction: column;
-    gap: 0.45rem;
-    max-height: 12rem;
-    overflow-y: auto;
-    margin-bottom: 0.6rem;
-  }
-  .chat-msg {
-    font-size: var(--font-size-s);
-    line-height: 1.45;
-    color: var(--text-secondary);
-    overflow-wrap: anywhere;
-    white-space: pre-wrap;
-  }
-  .chat-msg--user {
-    align-self: flex-end;
-    max-width: 88%;
-    padding: 0.4rem 0.55rem;
+  .chat-avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 30px;
+    height: 30px;
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: 9px;
     background: var(--code-bg);
     color: var(--text-primary);
   }
-  .chat-msg--assistant {
-    align-self: flex-start;
-    max-width: 100%;
-    padding-left: 0.55rem;
-    border-left: 1px solid var(--border);
+  .chat-avatar svg {
+    width: 16px;
+    height: 16px;
   }
-  .chat-msg--error {
+  .chat-launcher-text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    min-width: 0;
+  }
+  .chat-launcher-title {
+    font-size: 0.8125rem;
+    font-weight: var(--font-weight-bold);
+    line-height: 1.25;
+    letter-spacing: var(--spacing-m);
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .chat-launcher-sub {
+    font-family: var(--mono);
+    font-size: 0.6875rem;
+    line-height: 1.3;
+    letter-spacing: var(--spacing-s);
+    color: var(--text-tertiary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .chat-dock {
+    position: fixed;
+    right: clamp(0.75rem, 2vw, 1.5rem);
+    bottom: 1.25rem;
+    z-index: 22;
+    display: flex;
+    flex-direction: column;
+    width: min(23rem, calc(100vw - 1.5rem));
+    height: min(38rem, calc(100svh - 7rem));
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--bg) 94%, transparent);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    pointer-events: auto;
+    overflow: hidden;
+    animation: chat-dock-in 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  @keyframes chat-dock-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px) scale(0.985);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  .chat-head {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.85rem 0.9rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .chat-id {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .chat-title {
+    font-size: 0.875rem;
+    font-weight: var(--font-weight-bold);
+    line-height: 1.25;
+    letter-spacing: var(--spacing-m);
     color: var(--text-primary);
   }
-  .chat-msg--error::before {
-    content: '! ';
-    color: var(--text-tertiary);
-  }
-  .chat-msg--caption {
-    align-self: flex-start;
+  .chat-state {
     font-family: var(--mono);
-    font-size: var(--font-size-s);
+    font-size: 0.6875rem;
+    line-height: 1.3;
+    letter-spacing: var(--spacing-s);
+    color: var(--text-tertiary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .chat-min,
+  .chat-reload {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition:
+      color 0.15s ease-out,
+      border-color 0.15s ease-out,
+      background 0.15s ease-out;
+  }
+  .chat-min:hover,
+  .chat-reload:hover:not(:disabled) {
+    color: var(--text-primary);
+    border-color: var(--border);
+    background: var(--code-bg);
+  }
+  .chat-reload:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+  .chat-min svg,
+  .chat-reload svg {
+    width: 15px;
+    height: 15px;
+  }
+  .chat-min:focus-visible,
+  .chat-reload:focus-visible,
+  .chat-launcher:focus-visible,
+  .chat-chip:focus-visible,
+  .chat-send:focus-visible,
+  .chat-describe:focus-visible {
+    outline: 1.5px dashed var(--text-tertiary);
+    outline-offset: 2px;
+  }
+  .chat-body {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+  .chat-body[hidden] {
+    display: none;
+  }
+  .chat-log {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 1rem 0.9rem 0.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+  .chat-welcome {
+    padding: 0.25rem 0.1rem 0.5rem;
+  }
+  .chat-welcome[hidden] {
+    display: none;
+  }
+  .chat-welcome-title {
+    margin: 0 0 0.3rem;
+    font-size: 0.9375rem;
+    font-weight: var(--font-weight-bold);
+    line-height: 1.3;
+    letter-spacing: var(--spacing-m);
+    color: var(--text-primary);
+  }
+  .chat-welcome-copy {
+    margin: 0;
+    max-width: 30ch;
+    font-size: 0.8125rem;
+    line-height: 1.55;
+    letter-spacing: var(--spacing-m);
+    color: var(--text-secondary);
+  }
+  /* Chat rows, avatars, and bubbles are created in JS, so their selectors
+     must be global to survive Astro's scoped-style attribute rewrite. */
+  :global(.chat-msg) {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.45rem;
+    max-width: 100%;
+  }
+  :global(.chat-msg--user) {
+    justify-content: flex-end;
+  }
+  :global(.chat-msg-avatar) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 22px;
+    height: 22px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: var(--bg);
+    color: var(--text-secondary);
+  }
+  :global(.chat-msg-avatar svg) {
+    width: 12px;
+    height: 12px;
+  }
+  :global(.chat-bubble) {
+    max-width: calc(100% - 2rem);
+    padding: 0.55rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 14px 14px 14px 4px;
+    background: var(--code-bg);
+    color: var(--text-primary);
+    font-size: 0.875rem;
+    line-height: 1.5;
+    letter-spacing: var(--spacing-m);
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+  :global(.chat-msg--user .chat-bubble) {
+    max-width: 84%;
+    border-color: var(--text-primary);
+    border-radius: 14px 14px 4px 14px;
+    background: var(--text-primary);
+    color: var(--bg);
+  }
+  :global(.chat-msg--error .chat-bubble) {
+    border-style: dashed;
+    border-color: var(--text-tertiary);
+    background: transparent;
+    color: var(--text-secondary);
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    line-height: 1.5;
+    letter-spacing: var(--spacing-s);
+  }
+  :global(.chat-msg--caption) {
+    align-items: flex-start;
+  }
+  :global(.chat-msg--caption .chat-bubble) {
+    padding: 0.1rem 0.25rem;
+    border-color: transparent;
+    border-radius: 0;
+    background: transparent;
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    line-height: 1.55;
     letter-spacing: var(--spacing-s);
     color: var(--text-tertiary);
   }
   .chat-status {
-    margin: 0 0 0.55rem;
+    margin: 0;
+    padding: 0 0.9rem 0.45rem;
     font-family: var(--mono);
-    font-size: var(--font-size-s);
-    line-height: 1.45;
+    font-size: 0.6875rem;
+    line-height: 1.4;
     letter-spacing: var(--spacing-s);
     color: var(--text-tertiary);
   }
   .chat-status:empty {
     display: none;
   }
-  .chat-row {
+  .chat-suggestions {
     display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    padding: 0 0.9rem 0.65rem;
+  }
+  .chat-suggestions[hidden] {
+    display: none;
+  }
+  .chat-chip {
+    padding: 0.35rem 0.6rem;
+    border: 1px solid var(--border);
+    border-radius: 9999px;
+    background: transparent;
+    color: var(--text-secondary);
+    font-family: var(--sans);
+    font-size: 0.75rem;
+    line-height: 1.2;
+    letter-spacing: var(--spacing-m);
+    cursor: pointer;
+    transition:
+      color 0.15s ease-out,
+      border-color 0.15s ease-out,
+      background 0.15s ease-out;
+  }
+  .chat-chip:hover {
+    color: var(--text-primary);
+    border-color: var(--text-tertiary);
+    background: var(--code-bg);
+  }
+  .chat-composer {
+    padding: 0.7rem 0.9rem 0.8rem;
+    border-top: 1px solid var(--border);
+  }
+  .chat-compose-box {
+    display: flex;
+    align-items: flex-end;
     gap: 0.4rem;
-    align-items: center;
+    padding: 0.35rem 0.35rem 0.35rem 0.7rem;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--code-bg);
+    transition: border-color 0.15s ease-out;
+  }
+  .chat-compose-box:focus-within {
+    border-color: var(--text-tertiary);
   }
   .chat-input {
     flex: 1;
     min-width: 0;
-    padding: 0.45rem 0.55rem;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    background: var(--code-bg);
-    font-family: var(--mono);
-    font-size: var(--font-size-s);
+    max-height: 7.5rem;
+    padding: 0.3rem 0;
+    border: 0;
+    outline: 0;
+    resize: none;
+    background: transparent;
     color: var(--text-primary);
+    font-family: var(--sans);
+    font-size: 0.875rem;
+    line-height: 1.5;
+    letter-spacing: var(--spacing-m);
   }
   .chat-input::placeholder {
     color: var(--text-tertiary);
   }
   .chat-input:focus-visible {
-    outline: 1.5px dashed var(--text-tertiary);
-    outline-offset: 2px;
+    outline: none;
   }
   .chat-input:disabled {
     opacity: 0.55;
+    cursor: default;
   }
-  .chat-btn {
-    padding: 0.45rem 0.55rem;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    background: var(--code-bg);
-    font-family: var(--mono);
-    font-size: var(--font-size-s);
-    letter-spacing: var(--spacing-s);
-    color: var(--text-secondary);
+  .chat-send {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    background: var(--text-primary);
+    color: var(--bg);
     cursor: pointer;
     transition:
-      border-color 0.15s ease-out,
-      color 0.15s ease-out;
+      opacity 0.15s ease-out,
+      transform 0.15s ease-out;
   }
-  .chat-btn:hover:not(:disabled) {
-    border-color: var(--text-tertiary);
-    color: var(--text-primary);
+  .chat-send svg {
+    width: 15px;
+    height: 15px;
   }
-  .chat-btn:disabled {
-    opacity: 0.55;
+  .chat-send:hover:not(:disabled) {
+    opacity: 0.85;
+  }
+  .chat-send:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+  .chat-send:disabled {
+    opacity: 0.22;
     cursor: default;
+  }
+  .chat-compose-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-top: 0.5rem;
+  }
+  .chat-describe {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--text-secondary);
+    font-family: var(--sans);
+    font-size: 0.75rem;
+    line-height: 1.4;
+    letter-spacing: var(--spacing-m);
+    text-decoration: underline;
+    text-decoration-color: var(--border);
+    text-underline-offset: 3px;
+    cursor: pointer;
+    transition:
+      color 0.15s ease-out,
+      text-decoration-color 0.15s ease-out;
+  }
+  .chat-describe:hover:not(:disabled) {
+    color: var(--text-primary);
+    text-decoration-color: var(--text-tertiary);
+  }
+  .chat-describe:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+  .chat-hint {
+    font-family: var(--mono);
+    font-size: 0.625rem;
+    line-height: 1.4;
+    letter-spacing: var(--spacing-s);
+    color: var(--text-tertiary);
+    white-space: nowrap;
   }
 
   /* ---- stage readout ---- */
   .readout {
     position: fixed;
-    right: 1.5rem;
-    bottom: 1.25rem;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: 0.95rem;
     z-index: 10;
     display: flex;
     align-items: center;
@@ -714,6 +1353,7 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
     color: var(--text-tertiary);
     pointer-events: none;
     user-select: none;
+    white-space: nowrap;
   }
   .sep {
     width: 3px;
@@ -721,6 +1361,64 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
     border-radius: 50%;
     background: var(--text-tertiary);
     opacity: 0.7;
+  }
+
+  /* ---- point info card (click a point) ---- */
+  .point-card {
+    position: fixed;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: 3.25rem;
+    z-index: 22;
+    width: min(18rem, calc(100vw - 3rem));
+    max-height: min(70svh, 34rem);
+    overflow-y: auto;
+    padding: 0.65rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--bg) 90%, transparent);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    font-family: var(--mono);
+    font-size: var(--font-size-s);
+    letter-spacing: var(--spacing-s);
+    color: var(--text-secondary);
+    pointer-events: auto;
+  }
+  .point-card[hidden] {
+    display: none;
+  }
+  :global(.point-row) {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.9rem;
+    line-height: 1.7;
+  }
+  :global(.point-row span:first-child) {
+    color: var(--text-tertiary);
+  }
+  :global(.point-row span:last-child) {
+    color: var(--text-primary);
+    font-variant-numeric: tabular-nums;
+  }
+  .point-foot {
+    margin-top: 0.35rem;
+    padding-top: 0.35rem;
+    border-top: 1px solid var(--border);
+    color: var(--text-tertiary);
+  }
+  :global(.point-head) {
+    margin-bottom: 0.35rem;
+    padding-bottom: 0.35rem;
+    border-bottom: 1px solid var(--border);
+    color: var(--text-primary);
+    font-weight: var(--font-weight-bold);
+  }
+  :global(.point-section) {
+    margin-top: 0.45rem;
+    padding-top: 0.35rem;
+    border-top: 1px solid var(--border);
+    color: var(--text-tertiary);
   }
 
   .fallback {
@@ -741,18 +1439,34 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
     display: none;
   }
 
+  @media (max-width: 720px) {
+    .chat-dock {
+      left: 0.75rem;
+      right: 0.75rem;
+      bottom: 0.75rem;
+      width: auto;
+      height: min(68svh, 34rem);
+    }
+    .chat-launcher {
+      right: 0.75rem;
+      bottom: 0.75rem;
+    }
+    .readout {
+      display: none;
+    }
+    .point-card {
+      bottom: calc(min(68svh, 34rem) + 1.25rem);
+    }
+  }
+
   @media (max-width: 640px) {
     :global(html.lidar-page .page-content > div:has(> header)) {
       padding: 0.9rem 1.1rem;
     }
     .console {
-      top: 4.1rem;
+      top: 7.6rem;
       left: 0.75rem;
-    }
-    .readout {
-      left: 0.9rem;
-      right: auto;
-      bottom: 0.8rem;
+      max-height: calc(100svh - 8.7rem);
     }
     .hint,
     .sep {
@@ -762,10 +1476,8 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
 
   @media (max-height: 640px) {
     .console {
-      top: 4.1rem;
-    }
-    .view-block {
-      display: none;
+      top: 7.6rem;
+      max-height: calc(100svh - 8.7rem);
     }
     .block {
       padding-top: 0.65rem;
@@ -774,12 +1486,20 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
   }
 
   @media (prefers-reduced-motion: reduce) {
+    .chat-dock {
+      animation: none;
+    }
     .progress-fill,
     .back,
     .toggle,
     .dropzone,
     .clear,
-    .chat-btn,
+    .chat-min,
+    .chat-launcher,
+    .chat-chip,
+    .chat-send,
+    .chat-describe,
+    .chat-compose-box,
     .stages li::before,
     .check .box {
       transition: none;
@@ -795,7 +1515,7 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
     /\/+$/,
     ''
   )
-  const MAX_UPLOAD_MB = 1000
+  const MAX_UPLOAD_MB = 100
   const LIDAR_MAX = MAX_UPLOAD_MB * 1024 * 1024
   const MIN_LAS_BYTES = 227
 
@@ -812,6 +1532,9 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
     const fallback = document.querySelector<HTMLElement>('[data-fallback]')
     const gridToggle = document.querySelector<HTMLInputElement>('[data-grid-toggle]')
     const sizeInput = document.querySelector<HTMLInputElement>('[data-size]')
+    const modeSelect = document.querySelector<HTMLSelectElement>('[data-mode]')
+    const legendEl = document.querySelector<HTMLElement>('[data-legend]')
+    const infoEl = document.querySelector<HTMLElement>('[data-info]')
 
     let renderer: THREE.WebGLRenderer
     try {
@@ -894,11 +1617,416 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
     const cloud = new THREE.Points(cloudGeo, cloudMat)
     scene.add(cloud)
 
+    // ---- color modes, legend, point picking --------------------------------
+    const CLASS_NAMES: Record<number, string> = {
+      0: 'never classified',
+      1: 'unassigned',
+      2: 'ground',
+      3: 'low vegetation',
+      4: 'medium vegetation',
+      5: 'high vegetation',
+      6: 'building',
+      7: 'low point',
+      8: 'reserved',
+      9: 'water',
+      10: 'rail',
+      11: 'road',
+      12: 'overlap',
+      13: 'wire guard',
+      14: 'wire conductor',
+      15: 'transmission tower',
+      16: 'connector',
+      17: 'bridge deck'
+    }
+    const sizeValue = document.querySelector<HTMLElement>('[data-size-value]')
+    const voxelInput = document.querySelector<HTMLInputElement>('[data-voxel]')
+    const voxelValue = document.querySelector<HTMLElement>('[data-voxel-value]')
+
+    type RGB = [number, number, number]
+    const DARK_RAMP: RGB[] = [
+      [41, 69, 199],
+      [0, 217, 230],
+      [26, 204, 51],
+      [255, 242, 0],
+      [230, 26, 26]
+    ]
+    // Deeper stops stay legible on the light paper backdrop.
+    const LIGHT_RAMP: RGB[] = [
+      [30, 55, 155],
+      [0, 130, 155],
+      [15, 135, 45],
+      [175, 130, 0],
+      [185, 25, 25]
+    ]
+
+    const makePalette = () => {
+      const dark = document.documentElement.classList.contains('dark')
+      const ramp: RGB[] = (dark ? DARK_RAMP : LIGHT_RAMP).map((c) => [c[0], c[1], c[2]] as RGB)
+      const noData: RGB = dark ? [70, 74, 82] : [148, 148, 145]
+      const classSat = dark ? 0.6 : 0.68
+      const instSat = dark ? 0.65 : 0.68
+      const lightness = dark ? 0.55 : 0.38
+      const tmpColor = new THREE.Color()
+      const hsl = (h: number, s: number, l: number): RGB => {
+        tmpColor.setHSL(h, s, l)
+        return [tmpColor.r * 255, tmpColor.g * 255, tmpColor.b * 255]
+      }
+      const classColor = (code: number): RGB => hsl((code * 0.123456789) % 1, classSat, lightness)
+      const instanceColor = (id: number): RGB => hsl((id * 0.61803398875) % 1, instSat, lightness)
+      const rampColor = (t: number): RGB => {
+        const clamped = Math.min(Math.max(t, 0), 1) * (ramp.length - 1)
+        const i = Math.min(Math.floor(clamped), ramp.length - 2)
+        const f = clamped - i
+        const a = ramp[i]
+        const b = ramp[i + 1]
+        return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]
+      }
+      return {
+        dark,
+        ramp,
+        noData,
+        classColor,
+        instanceColor,
+        rampColor,
+        rgbFactor: dark ? 1 : 0.82,
+        highlightTarget: dark ? 255 : 0,
+        highlightAmount: dark ? 0.45 : 0.38
+      }
+    }
+    let palette = makePalette()
+    const cssRgb = (c: number[]) => `rgb(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])})`
+    const mix = (a: RGB, b: RGB, t: number): RGB => [
+      a[0] + (b[0] - a[0]) * t,
+      a[1] + (b[1] - a[1]) * t,
+      a[2] + (b[2] - a[2]) * t
+    ]
+    const semanticColor = (code: number): RGB => (code > 0 ? palette.classColor(code) : palette.noData)
+    const fallbackClassColor = (code: number): RGB => mix(semanticColor(code), palette.noData, 0.45)
+
+    type ViewData = {
+      count: number
+      positions: Float32Array
+      h: Uint8Array
+      cls: Uint8Array
+      fields: Record<string, Int32Array>
+      heightMax: number
+      center: number[]
+      classes: Record<string, number>
+      fieldCounts: Record<string, number>
+      radius: number
+      rgbUrl: string
+      hasRgb: boolean
+    }
+
+    let view: ViewData | null = null
+    let rgbData: Uint8Array | null = null
+    let colorAttr: THREE.BufferAttribute | null = null
+    let mode = 'elevation'
+    let selectedSegment: number | null = null
+    let selectedPointIndex: number | null = null
+    let indexMap: Int32Array | null = null
+
+    const semanticClassAt = (index: number): number => {
+      if (!view) return 0
+      const field = view.fields.segment_class
+      if (field && field[index] > 0) return field[index]
+      return view.cls[index]
+    }
+    const renderCount = () => (view ? (indexMap ? indexMap.length : view.count) : 0)
+    const sourceIndex = (rendered: number) => (indexMap ? indexMap[rendered] : rendered)
+
+    const modesFor = (data: ViewData): string[] => {
+      const list = ['elevation', 'semantic', 'instance']
+      if (data.hasRgb) list.push('rgb')
+      return list
+    }
+
+    const syncModeOptions = (data: ViewData, preferred?: string) => {
+      if (!modeSelect) return
+      const modes = modesFor(data)
+      modeSelect.textContent = ''
+      for (const name of modes) {
+        const option = document.createElement('option')
+        option.value = name
+        option.textContent = name
+        modeSelect.appendChild(option)
+      }
+      mode = preferred && modes.includes(preferred) ? preferred : modes.includes(mode) ? mode : modes[0]
+      modeSelect.value = mode
+      modeSelect.disabled = false
+    }
+
+    const ensureRgb = async (data: ViewData): Promise<boolean> => {
+      if (rgbData && rgbData.length === data.count * 3) return true
+      if (!data.hasRgb || !data.rgbUrl) return false
+      try {
+        const res = await fetch(data.rgbUrl)
+        if (!res.ok) return false
+        const buf = new Uint8Array(await res.arrayBuffer())
+        if (buf.length !== data.count * 3) return false
+        rgbData = buf
+        return true
+      } catch {
+        return false
+      }
+    }
+
+    type LegendStats = {
+      semanticCounts: Record<number, number>
+      instanceCount: number
+    }
+
+    const renderLegend = (active: string, stats: LegendStats) => {
+      if (!legendEl || !view) return
+      legendEl.textContent = ''
+      const add = (swatch: number[] | null, text: string) => {
+        const item = document.createElement('span')
+        item.className = 'legend-item'
+        if (swatch) {
+          const sw = document.createElement('span')
+          sw.className = 'legend-swatch'
+          sw.style.background = cssRgb(swatch)
+          item.appendChild(sw)
+        }
+        item.appendChild(document.createTextNode(text))
+        legendEl.appendChild(item)
+      }
+      if (active === 'rgb') {
+        add(null, 'original LiDAR RGB')
+        add(null, 'best for true-color inspection')
+      } else if (active === 'elevation') {
+        const ramp = document.createElement('span')
+        ramp.className = 'legend-ramp'
+        ramp.style.background = `linear-gradient(90deg,${palette.ramp.map(cssRgb).join(',')})`
+        legendEl.appendChild(ramp)
+        add(null, `0 m → ${view.heightMax.toFixed(1)} m above ground`)
+        add(null, 'recommended for terrain + height')
+      } else if (active === 'semantic') {
+        const entries = Object.entries(stats.semanticCounts)
+          .map(([code, count]) => [Number(code), count] as const)
+          .sort((a, b) => a[0] - b[0])
+        if (!entries.length) add(palette.noData, 'no semantic classes')
+        for (const [code, count] of entries) {
+          add(
+            code > 0 ? palette.classColor(code) : palette.noData,
+            `${CLASS_NAMES[code] ?? `class ${code}`} (${Number(count).toLocaleString()})`
+          )
+        }
+        add(null, 'grouped by class · recommended default')
+      } else if (active === 'instance') {
+        const total = view.fieldCounts.segment_id ?? 0
+        const hasField = Boolean(view.fields.segment_id)
+        if (!hasField || total === 0) {
+          add(palette.noData, 'no SAM instances · using semantic class colors')
+        } else {
+          add(null, `${total.toLocaleString()} SAM instances · click a point to select`)
+          if (selectedSegment !== null) {
+            add(palette.instanceColor(selectedSegment), `instance ${selectedSegment} (selected)`)
+          }
+          add(null, 'per-object SAM colors · best for picking one object')
+        }
+      }
+    }
+
+    const paint = () => {
+      if (!view || !colorAttr) return
+      palette = makePalette()
+      const active = mode === 'rgb' && !rgbData ? 'elevation' : mode
+      const { h, cls, fields } = view
+      const segField = fields.segment_id
+      const classField = fields.segment_class
+      const colors = colorAttr.array as Float32Array
+      const count = renderCount()
+      const semanticCounts: Record<number, number> = {}
+      const instanceIds = new Set<number>()
+      const current = palette
+      for (let i = 0; i < count; i++) {
+        const vi = sourceIndex(i)
+        const semCode = classField && classField[vi] > 0 ? classField[vi] : cls[vi]
+        let c: RGB
+        if (active === 'rgb' && rgbData) {
+          const f = current.rgbFactor
+          c = [rgbData[vi * 3] * f, rgbData[vi * 3 + 1] * f, rgbData[vi * 3 + 2] * f]
+        } else if (active === 'semantic') {
+          c = semanticColor(semCode)
+          semanticCounts[semCode] = (semanticCounts[semCode] ?? 0) + 1
+        } else if (active === 'instance') {
+          const id = segField ? segField[vi] : 0
+          if (id > 0) {
+            c = current.instanceColor(id)
+            instanceIds.add(id)
+          } else {
+            c = fallbackClassColor(semCode)
+          }
+        } else {
+          c = current.rampColor(h[vi] / 255)
+        }
+        const segId = segField ? segField[vi] : 0
+        let selected: boolean
+        if (selectedSegment !== null && segId > 0) {
+          selected = segId === selectedSegment
+        } else {
+          selected = selectedPointIndex !== null && vi === selectedPointIndex
+        }
+        let r = c[0]
+        let g = c[1]
+        let b = c[2]
+        if (selected) {
+          const t = current.highlightAmount
+          const k = 1 - t
+          r = r * k + current.highlightTarget * t
+          g = g * k + current.highlightTarget * t
+          b = b * k + current.highlightTarget * t
+        }
+        colors[i * 3] = r / 255
+        colors[i * 3 + 1] = g / 255
+        colors[i * 3 + 2] = b / 255
+      }
+      colorAttr.needsUpdate = true
+      renderLegend(active, { semanticCounts, instanceCount: instanceIds.size })
+    }
+
+    const showInfo = (index: number) => {
+      if (!infoEl || !view) return
+      selectedPointIndex = index >= 0 ? index : null
+      if (index < 0) {
+        infoEl.hidden = true
+        infoEl.textContent = ''
+        return
+      }
+      const rows: [string, string][] = []
+      const addRow = (key: string, value: string, parent: HTMLElement = infoEl) => {
+        const row = document.createElement('div')
+        row.className = 'point-row'
+        const k = document.createElement('span')
+        k.textContent = key
+        const v = document.createElement('span')
+        v.textContent = value
+        row.appendChild(k)
+        row.appendChild(v)
+        parent.appendChild(row)
+      }
+      const head = document.createElement('div')
+      head.className = 'point-head'
+      head.textContent = 'selected feature'
+      infoEl.appendChild(head)
+
+      const field = view.fields.segment_id
+      const seg = field ? field[index] : 0
+      const semantic = semanticClassAt(index)
+      const nameOf = (code: number) => (code > 0 ? (CLASS_NAMES[code] ?? `class ${code}`) : '—')
+      const targetClass = semantic || view.cls[index]
+      const hasInstance = seg > 0
+      let points = 0
+      let minH = Infinity
+      let maxH = -Infinity
+      let sumH = 0
+      if (hasInstance) {
+        for (let i = 0; i < view.count; i++) {
+          if (field![i] !== seg) continue
+          const h = (view.h[i] / 255) * view.heightMax
+          points += 1
+          sumH += h
+          if (h < minH) minH = h
+          if (h > maxH) maxH = h
+        }
+      }
+      addRow('feature', hasInstance ? `instance #${seg}` : 'unassigned point')
+      addRow('class', nameOf(targetClass))
+      if (hasInstance) {
+        addRow('points', points.toLocaleString())
+        if (points > 0) {
+          addRow('height range', `${minH.toFixed(2)} – ${maxH.toFixed(2)} m`)
+          addRow('mean height', `${(sumH / points).toFixed(2)} m`)
+        }
+      }
+
+      const section = document.createElement('div')
+      section.className = 'point-section'
+      section.textContent = 'selected point'
+      infoEl.appendChild(section)
+      rows.push(['above ground', `${((view.h[index] / 255) * view.heightMax).toFixed(2)} m`])
+      const code = view.cls[index]
+      rows.push(['source class', CLASS_NAMES[code] ?? `class ${code}`])
+      rows.push(['semantic class', semantic > 0 ? (CLASS_NAMES[semantic] ?? `class ${semantic}`) : '—'])
+      rows.push(['instance', seg > 0 ? `#${seg}` : '—'])
+      const px = view.positions[index * 3]
+      const py = view.positions[index * 3 + 1]
+      const pz = view.positions[index * 3 + 2]
+      rows.push(['UTM E', (view.center[0] + px).toFixed(2)])
+      rows.push(['UTM N', (view.center[1] - pz).toFixed(2)])
+      rows.push(['elevation', (view.center[2] + py).toFixed(2)])
+      for (const [key, value] of rows) addRow(key, value)
+      const foot = document.createElement('div')
+      foot.className = 'point-foot'
+      foot.textContent = 'click empty space or Esc to clear'
+      infoEl.appendChild(foot)
+      infoEl.hidden = false
+    }
+
+    const raycaster = new THREE.Raycaster()
+    const ndc = new THREE.Vector2()
+    const pickAt = (clientX: number, clientY: number) => {
+      if (!view || !colorAttr) return
+      const rect = canvas.getBoundingClientRect()
+      ndc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1)
+      raycaster.params.Points.threshold = Math.max(0.05, cloudMat.size * 2)
+      raycaster.setFromCamera(ndc, camera)
+      const hit = raycaster.intersectObject(cloud)[0]
+      if (hit && hit.index !== undefined) {
+        const original = sourceIndex(hit.index)
+        const seg = view.fields.segment_id?.[original] ?? 0
+        selectedSegment = seg > 0 ? seg : null
+        showInfo(original)
+      } else {
+        selectedSegment = null
+        showInfo(-1)
+      }
+      paint()
+    }
+
+    let downX = 0
+    let downY = 0
+    const onPointerDown = (event: PointerEvent) => {
+      downX = event.clientX
+      downY = event.clientY
+    }
+    const onPointerUp = (event: PointerEvent) => {
+      if (Math.hypot(event.clientX - downX, event.clientY - downY) < 5) {
+        pickAt(event.clientX, event.clientY)
+      }
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        selectedSegment = null
+        showInfo(-1)
+        paint()
+      }
+    }
+    const onModeChange = async () => {
+      if (!modeSelect || !view) return
+      const next = modeSelect.value
+      if (next === 'rgb' && !(await ensureRgb(view))) {
+        const option = modeSelect.querySelector<HTMLOptionElement>('option[value="rgb"]')
+        if (option) option.disabled = true
+        modeSelect.value = mode
+        return
+      }
+      mode = next
+      paint()
+      if (selectedPointIndex !== null) showInfo(selectedPointIndex)
+    }
+    canvas.addEventListener('pointerdown', onPointerDown)
+    canvas.addEventListener('pointerup', onPointerUp)
+    window.addEventListener('keydown', onKeyDown)
+    modeSelect?.addEventListener('change', onModeChange)
+
     const applyTheme = () => {
+      palette = makePalette()
       const styles = getComputedStyle(document.documentElement)
       const secondary = styles.getPropertyValue('--text-secondary').trim()
       if (secondary) gridUniforms.uColor.value.set(secondary)
-      // Cloud vertex colors are a fixed grayscale ramp (visible on both themes).
+      if (view) paint()
     }
     applyTheme()
 
@@ -909,11 +2037,16 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
       if (gridToggle) grid.visible = gridToggle.checked
     }
     const onSizeInput = () => {
-      if (sizeInput) cloudMat.size = parseFloat(sizeInput.value)
+      if (!sizeInput) return
+      const value = parseFloat(sizeInput.value)
+      if (!Number.isFinite(value)) return
+      cloudMat.size = value
+      if (sizeValue) sizeValue.textContent = value.toFixed(3)
     }
     gridToggle?.addEventListener('change', onGridToggle)
     sizeInput?.addEventListener('input', onSizeInput)
     onGridToggle()
+    onSizeInput()
 
     const resize = () => {
       const w = window.innerWidth
@@ -933,26 +2066,154 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
     }
     raf = requestAnimationFrame(frame)
 
-    const loadView = (positions: Float32Array, colors: Float32Array, radius: number) => {
-      cloudGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3))
-      cloudGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3))
-      cloudGeo.computeBoundingSphere()
-      if (radius > 0) {
-        const fov = THREE.MathUtils.degToRad(camera.fov)
-        const dist = THREE.MathUtils.clamp((radius / Math.tan(fov / 2)) * 1.15, 8, 4000)
-        const dir = camera.position.clone().sub(controls.target).normalize()
-        controls.target.set(0, 0, 0)
-        camera.position.copy(dir.multiplyScalar(dist))
-        camera.near = Math.max(0.1, dist / 1000)
-        camera.far = Math.max(900, dist * 4)
-        camera.updateProjectionMatrix()
-        controls.minDistance = Math.max(1, dist / 50)
-        controls.maxDistance = Math.max(90, dist * 2)
-        controls.update()
+    const fitCamera = () => {
+      if (!view) return
+      const fov = THREE.MathUtils.degToRad(camera.fov)
+      const dist = THREE.MathUtils.clamp((view.radius / Math.tan(fov / 2)) * 1.15, 8, 4000)
+      const dir = new THREE.Vector3(0.5, 0.85, 0.55).normalize()
+      controls.target.set(0, 0, 0)
+      camera.position.copy(dir.multiplyScalar(dist))
+      camera.near = Math.max(0.1, dist / 1000)
+      camera.far = Math.max(900, dist * 4)
+      camera.updateProjectionMatrix()
+      controls.minDistance = Math.max(1, dist / 50)
+      controls.maxDistance = Math.max(90, dist * 2)
+      controls.update()
+    }
+
+    // ---- live voxel density (client thinning + optional server re-export) --
+    const currentVoxelFromInput = () => {
+      const value = voxelInput ? parseFloat(voxelInput.value) : NaN
+      return Number.isFinite(value) && value > 0 ? value : 0.3
+    }
+    let currentVoxel = currentVoxelFromInput()
+    let serverVoxel: number | null = null
+    const updateVoxelLabel = () => {
+      if (voxelValue) voxelValue.textContent = `${currentVoxel.toFixed(2)} m`
+    }
+    const applyVoxel = (size: number) => {
+      if (!view) return
+      currentVoxel = size
+      let map: Int32Array | null = null
+      const skipThin = serverVoxel !== null && Math.abs(size - serverVoxel) < 1e-6
+      if (!skipThin && view.count > 0 && size > 0) {
+        const n = view.count
+        const pos = view.positions
+        let minX = Infinity
+        let minY = Infinity
+        let minZ = Infinity
+        let maxX = -Infinity
+        let maxY = -Infinity
+        let maxZ = -Infinity
+        for (let i = 0; i < n; i++) {
+          const x = pos[i * 3]
+          const y = pos[i * 3 + 1]
+          const z = pos[i * 3 + 2]
+          if (x < minX) minX = x
+          if (x > maxX) maxX = x
+          if (y < minY) minY = y
+          if (y > maxY) maxY = y
+          if (z < minZ) minZ = z
+          if (z > maxZ) maxZ = z
+        }
+        const nx = Math.floor((maxX - minX) / size) + 1
+        const ny = Math.floor((maxY - minY) / size) + 1
+        const nz = Math.floor((maxZ - minZ) / size) + 1
+        const useNumeric = nx * ny * nz <= Number.MAX_SAFE_INTEGER
+        const cells = new Map<number | string, number>()
+        const kept: number[] = []
+        for (let i = 0; i < n; i++) {
+          const x = pos[i * 3]
+          const y = pos[i * 3 + 1]
+          const z = pos[i * 3 + 2]
+          const key = useNumeric
+            ? (Math.floor((x - minX) / size) * ny + Math.floor((y - minY) / size)) * nz + Math.floor((z - minZ) / size)
+            : `${Math.floor((x - minX) / size)},${Math.floor((y - minY) / size)},${Math.floor((z - minZ) / size)}`
+          const slot = cells.get(key)
+          if (slot === undefined) {
+            cells.set(key, kept.length)
+            kept.push(i)
+          } else if (y > pos[kept[slot] * 3 + 1]) {
+            kept[slot] = i
+          }
+        }
+        if (kept.length < n) map = Int32Array.from(kept)
       }
+      indexMap = map
+      const count = view ? (map ? map.length : view.count) : 0
+      const positions = map ? new Float32Array(count * 3) : view.positions
+      if (map) {
+        for (let i = 0; i < count; i++) {
+          const vi = map[i]
+          positions[i * 3] = view.positions[vi * 3]
+          positions[i * 3 + 1] = view.positions[vi * 3 + 1]
+          positions[i * 3 + 2] = view.positions[vi * 3 + 2]
+        }
+      }
+      cloudGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+      colorAttr = new THREE.BufferAttribute(new Float32Array(count * 3), 3)
+      cloudGeo.setAttribute('color', colorAttr)
+      cloudGeo.computeBoundingSphere()
+      paint()
+    }
+    const onVoxelInput = () => {
+      currentVoxel = currentVoxelFromInput()
+      updateVoxelLabel()
+      applyVoxel(currentVoxel)
+    }
+    voxelInput?.addEventListener('input', onVoxelInput)
+    updateVoxelLabel()
+    const setVoxelSize = (size: number) => {
+      if (!Number.isFinite(size) || size <= 0) return
+      currentVoxel = size
+      if (voxelInput) {
+        const next = String(size)
+        if (voxelInput.value !== next) voxelInput.value = next
+      }
+      updateVoxelLabel()
+      applyVoxel(size)
+    }
+
+    const loadView = async (data: ViewData, preferred?: string, serverVoxelSize: number | null = null) => {
+      view = data
+      serverVoxel = serverVoxelSize
+      selectedSegment = null
+      indexMap = null
+      rgbData = null
+      showInfo(-1)
+      cloudGeo.setAttribute('position', new THREE.BufferAttribute(data.positions, 3))
+      colorAttr = new THREE.BufferAttribute(new Float32Array(data.count * 3), 3)
+      cloudGeo.setAttribute('color', colorAttr)
+      cloudGeo.computeBoundingSphere()
+      syncModeOptions(data, preferred)
+      if (mode === 'rgb') {
+        if (await ensureRgb(data)) {
+          if (modeSelect) modeSelect.value = 'rgb'
+        } else {
+          mode = modesFor(data).includes('semantic') ? 'semantic' : 'elevation'
+          if (modeSelect) modeSelect.value = mode
+        }
+      }
+      if (sizeInput) sizeInput.disabled = false
+      if (voxelInput) voxelInput.disabled = false
+      currentVoxel = currentVoxelFromInput()
+      updateVoxelLabel()
+      applyVoxel(currentVoxel)
+      if (data.count > 0 && serverVoxelSize === null) fitCamera()
     }
 
     const clearView = () => {
+      view = null
+      rgbData = null
+      colorAttr = null
+      selectedSegment = null
+      indexMap = null
+      serverVoxel = null
+      showInfo(-1)
+      if (legendEl) legendEl.textContent = ''
+      if (modeSelect) modeSelect.disabled = true
+      if (sizeInput) sizeInput.disabled = true
+      if (voxelInput) voxelInput.disabled = true
       cloudGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(0), 3))
       cloudGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(0), 3))
       cloudGeo.boundingSphere = null
@@ -961,6 +2222,13 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
     const dispose = () => {
       cancelAnimationFrame(raf)
       window.removeEventListener('resize', resize)
+      window.removeEventListener('keydown', onKeyDown)
+      canvas.removeEventListener('pointerdown', onPointerDown)
+      canvas.removeEventListener('pointerup', onPointerUp)
+      modeSelect?.removeEventListener('change', onModeChange)
+      gridToggle?.removeEventListener('change', onGridToggle)
+      sizeInput?.removeEventListener('input', onSizeInput)
+      voxelInput?.removeEventListener('input', onVoxelInput)
       themeObserver.disconnect()
       controls.dispose()
       gridGeo.dispose()
@@ -971,7 +2239,9 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
       if (readout) readout.textContent = 'empty scene · 0 points'
     }
 
-    return { dispose, loadView, clearView }
+    const getSelectedSegment = () => selectedSegment
+
+    return { dispose, loadView, clearView, getSelectedSegment, setVoxelSize }
   }
 
   function init() {
@@ -985,6 +2255,8 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
     const readout = document.querySelector<HTMLElement>('[data-readout]')
     const input = document.querySelector<HTMLInputElement>('[data-input]')
     const dropzone = document.querySelector<HTMLElement>('[data-dropzone]')
+    const samplesEl = document.querySelector<HTMLElement>('[data-samples]')
+    const sampleList = document.querySelector<HTMLElement>('[data-sample-list]')
     const errorEl = document.querySelector<HTMLElement>('[data-error]')
     const tileBlock = document.querySelector<HTMLElement>('[data-tile-block]')
     const kindEl = document.querySelector<HTMLElement>('[data-kind]')
@@ -998,14 +2270,23 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
     const toggleLabel = document.querySelector<HTMLElement>('[data-toggle-label]')
     const bodyEl = document.querySelector<HTMLElement>('[data-body]')
     const consoleEl = document.querySelector<HTMLElement>('[data-console]')
-    const chatToggle = document.querySelector<HTMLButtonElement>('#chat-toggle')
-    const chatToggleLabel = document.querySelector<HTMLElement>('[data-chat-toggle-label]')
-    const chatPanel = document.querySelector<HTMLElement>('#chat-panel')
     const chatLog = document.querySelector<HTMLElement>('#chat-log')
-    const chatInput = document.querySelector<HTMLInputElement>('#chat-input')
+    const chatInput = document.querySelector<HTMLTextAreaElement>('#chat-input')
     const chatSend = document.querySelector<HTMLButtonElement>('#chat-send')
     const chatDescribe = document.querySelector<HTMLButtonElement>('#chat-describe')
     const chatStatus = document.querySelector<HTMLElement>('#chat-status')
+    const chatDock = document.querySelector<HTMLElement>('#chat-dock')
+    const chatBody = document.querySelector<HTMLElement>('#chat-body')
+    const chatCollapse = document.querySelector<HTMLButtonElement>('#chat-collapse')
+    const chatReload = document.querySelector<HTMLButtonElement>('#chat-reload')
+    const chatLauncher = document.querySelector<HTMLButtonElement>('#chat-launcher')
+    const chatLauncherSub = document.querySelector<HTMLElement>('[data-chat-launcher-sub]')
+    const chatSuggestions = document.querySelector<HTMLElement>('#chat-suggestions')
+    const chatWelcome = document.querySelector<HTMLElement>('[data-chat-welcome]')
+    const chatState = document.querySelector<HTMLElement>('[data-chat-state]')
+    const voxelInput = document.querySelector<HTMLInputElement>('[data-voxel]')
+    const voxelValue = document.querySelector<HTMLElement>('[data-voxel-value]')
+    const voxelNote = document.querySelector<HTMLElement>('[data-voxel-note]')
 
     if (!input || !dropzone) return
 
@@ -1054,30 +2335,103 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
     let chatWarming = false
     let chatSending = false
     let chatOpen = false
+    let chatLauncherNote: string | null = null
     let loadedViewKey = ''
+    let loadedView: string | null = null
+    let viewRequestSeq = 0
+    let voxelTimer = 0
+    const SPARK_ICON = `<svg viewBox="0 0 16 16" width="12" height="12" fill="none" aria-hidden="true"><path d="M8 1.75 9.45 6.55 14.25 8 9.45 9.45 8 14.25 6.55 9.45 1.75 8 6.55 6.55 8 1.75Z" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round"></path></svg>`
 
     const setChatStatus = (text: string) => {
       if (chatStatus) chatStatus.textContent = text
     }
 
+    const setVoxelNote = (text: string | null) => {
+      if (!voxelNote) return
+      if (!text) {
+        voxelNote.hidden = true
+        voxelNote.textContent = ''
+        return
+      }
+      voxelNote.hidden = false
+      voxelNote.textContent = text
+    }
+
+    const resizeChatInput = () => {
+      if (!chatInput) return
+      chatInput.style.height = 'auto'
+      chatInput.style.height = `${Math.min(chatInput.scrollHeight, 120)}px`
+    }
+
     const refreshChatControls = () => {
-      // Input unlocks only after warm; send/describe stay live once the job is
-      // done so a click can retry warm after a 409.
-      const inputEnabled = Boolean(
-        currentJob && jobDone && chatWarmedFor === currentJob && !chatWarming && !chatSending
-      )
-      const buttonsEnabled = Boolean(currentJob && jobDone && !chatWarming && !chatSending)
-      if (chatInput) chatInput.disabled = !inputEnabled
-      if (chatSend) chatSend.disabled = !buttonsEnabled
-      if (chatDescribe) chatDescribe.disabled = !buttonsEnabled
+      const ready = Boolean(currentJob && jobDone && chatWarmedFor === currentJob)
+      const warming = Boolean(currentJob && jobDone && chatWarming)
+      const busy = chatSending || warming
+      if (!(currentJob && jobDone) && chatOpen) {
+        chatOpen = false
+        if (chatDock) chatDock.hidden = true
+      }
+      if (chatInput) chatInput.disabled = !ready || chatSending
+      if (chatSend) chatSend.disabled = !ready || busy || !chatInput?.value.trim()
+      if (chatDescribe) chatDescribe.disabled = !ready || busy
+      if (chatReload) chatReload.disabled = !(currentJob && jobDone) || busy
+      if (chatState) {
+        if (warming) chatState.textContent = 'loading model…'
+        else chatState.textContent = ready ? 'grounded in this tile' : 'model not loaded'
+      }
+      if (chatLauncher) {
+        chatLauncher.hidden = !(currentJob && jobDone && !(chatOpen && ready))
+        chatLauncher.disabled = warming
+        chatLauncher.setAttribute('aria-expanded', String(chatOpen && ready))
+      }
+      if (chatLauncherSub) {
+        if (warming) chatLauncherSub.textContent = 'loading model…'
+        else if (ready) chatLauncherSub.textContent = 'model loaded · open chat'
+        else chatLauncherSub.textContent = chatLauncherNote || 'click to load model'
+      }
+    }
+
+    const openChat = () => {
+      if (!(currentJob && jobDone && chatWarmedFor === currentJob)) return
+      chatOpen = true
+      if (chatDock) chatDock.hidden = false
+      if (chatBody) chatBody.hidden = false
+      chatCollapse?.setAttribute('aria-expanded', 'true')
+      refreshChatControls()
+      window.requestAnimationFrame(() => {
+        if (window.matchMedia('(pointer: fine)').matches) {
+          chatInput?.focus({ preventScroll: true })
+        }
+        if (chatLog) chatLog.scrollTop = chatLog.scrollHeight
+      })
+    }
+
+    const closeChat = () => {
+      if (!chatOpen) return
+      chatOpen = false
+      if (chatDock) chatDock.hidden = true
+      refreshChatControls()
+      chatLauncher?.focus({ preventScroll: true })
     }
 
     const appendChat = (kind: 'user' | 'assistant' | 'error' | 'caption', text: string) => {
       if (!chatLog) return
-      const el = document.createElement('div')
-      el.className = `chat-msg chat-msg--${kind}`
-      el.textContent = text
-      chatLog.appendChild(el)
+      if (chatWelcome) chatWelcome.hidden = true
+      if (kind === 'user' && chatSuggestions) chatSuggestions.hidden = true
+      const row = document.createElement('div')
+      row.className = `chat-msg chat-msg--${kind}`
+      if (kind === 'assistant' || kind === 'caption') {
+        const badge = document.createElement('span')
+        badge.className = 'chat-msg-avatar'
+        badge.setAttribute('aria-hidden', 'true')
+        badge.innerHTML = SPARK_ICON
+        row.appendChild(badge)
+      }
+      const bubble = document.createElement('div')
+      bubble.className = 'chat-bubble'
+      bubble.textContent = text
+      row.appendChild(bubble)
+      chatLog.appendChild(row)
       chatLog.scrollTop = chatLog.scrollHeight
     }
 
@@ -1085,10 +2439,33 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
       currentJob = null
       jobDone = false
       chatWarmedFor = null
+      chatWarming = false
+      chatSending = false
+      chatOpen = false
+      chatLauncherNote = null
       loadedViewKey = ''
+      loadedView = null
+      viewRequestSeq += 1
+      if (voxelTimer) {
+        clearTimeout(voxelTimer)
+        voxelTimer = 0
+      }
+      if (voxelInput) voxelInput.value = '0.3'
+      if (voxelValue) voxelValue.textContent = '0.30 m'
+      setVoxelNote(null)
       scene?.clearView()
-      if (chatLog) chatLog.textContent = ''
+      if (chatLog) chatLog.querySelectorAll('.chat-msg').forEach((el) => el.remove())
+      if (chatWelcome) chatWelcome.hidden = false
+      if (chatSuggestions) chatSuggestions.hidden = false
+      if (chatInput) {
+        chatInput.value = ''
+        chatInput.style.height = ''
+      }
+      if (chatDock) chatDock.hidden = true
+      if (chatBody) chatBody.hidden = false
+      chatCollapse?.setAttribute('aria-expanded', 'true')
       setChatStatus('')
+      resizeChatInput()
       refreshChatControls()
     }
 
@@ -1098,6 +2475,7 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
       if (chatWarming) return false
       const token = uploadToken
       const jobId = currentJob
+      chatLauncherNote = null
       chatWarming = true
       refreshChatControls()
       setChatStatus('loading chat model…')
@@ -1106,20 +2484,25 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
         const res = await fetch(`${API_BASE}/jobs/${jobId}/chat/warm`, { method: 'POST' })
         if (token !== uploadToken || currentJob !== jobId) return false
         if (res.status === 409) {
+          chatLauncherNote = 'pipeline busy — retry'
           setChatStatus('pipeline busy — try again')
         } else if (res.status === 404) {
           currentJob = null
           jobDone = false
+          chatLauncherNote = null
           setChatStatus('job expired — upload again')
         } else if (!res.ok) {
+          chatLauncherNote = `load failed (${res.status}) — retry`
           setChatStatus(`chat model failed to load (${res.status}) — try again`)
         } else {
           chatWarmedFor = jobId
+          chatLauncherNote = null
           setChatStatus('')
           warmed = true
         }
       } catch {
         if (token === uploadToken && currentJob === jobId) {
+          chatLauncherNote = 'model unreachable — retry'
           setChatStatus('chat model unreachable — try again')
         }
       } finally {
@@ -1127,6 +2510,43 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
         refreshChatControls()
       }
       return warmed
+    }
+
+    const reloadChat = async () => {
+      if (!currentJob || !jobDone || chatWarming || chatSending) return
+      const token = uploadToken
+      const jobId = currentJob
+      chatWarming = true
+      chatWarmedFor = null
+      chatLauncherNote = null
+      refreshChatControls()
+      setChatStatus('reloading chat model…')
+      try {
+        const res = await fetch(`${API_BASE}/jobs/${jobId}/chat/reload`, { method: 'POST' })
+        if (token !== uploadToken || currentJob !== jobId) return
+        if (res.status === 409) {
+          chatLauncherNote = 'pipeline busy — retry'
+          setChatStatus('pipeline busy — try again')
+        } else if (res.status === 404) {
+          currentJob = null
+          jobDone = false
+          setChatStatus('job expired — upload again')
+        } else if (!res.ok) {
+          chatLauncherNote = `reload failed (${res.status}) — retry`
+          setChatStatus(`chat model failed to reload (${res.status}) — try again`)
+        } else {
+          chatWarmedFor = jobId
+          setChatStatus('chat model reloaded')
+        }
+      } catch {
+        if (token === uploadToken && currentJob === jobId) {
+          chatLauncherNote = 'model unreachable — retry'
+          setChatStatus('chat model unreachable — try again')
+        }
+      } finally {
+        chatWarming = false
+        refreshChatControls()
+      }
     }
 
     const sendChat = async (caption: boolean) => {
@@ -1144,7 +2564,10 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
       const token = uploadToken
       const jobId = currentJob
       appendChat('user', question)
-      if (chatInput) chatInput.value = ''
+      if (chatInput) {
+        chatInput.value = ''
+        chatInput.style.height = ''
+      }
       chatSending = true
       refreshChatControls()
       setChatStatus(caption ? 'captioning the tile — this can take a while…' : '')
@@ -1152,7 +2575,7 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
         const res = await fetch(`${API_BASE}/jobs/${jobId}/ask`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ question, segment_id: null, caption })
+          body: JSON.stringify({ question, segment_id: scene?.getSelectedSegment() ?? null, caption })
         })
         if (token !== uploadToken || currentJob !== jobId) return
         if (res.status === 409) {
@@ -1160,6 +2583,7 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
           appendChat('error', 'pipeline busy — try again')
           setChatStatus('pipeline busy — try again')
           if (chatInput && !chatInput.value) chatInput.value = typed
+          resizeChatInput()
           return
         }
         if (res.status === 404) {
@@ -1174,6 +2598,7 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
           if (token !== uploadToken || currentJob !== jobId) return
           appendChat('error', info.detail || info.error || `request failed (${res.status})`)
           if (chatInput && !chatInput.value) chatInput.value = typed
+          resizeChatInput()
           return
         }
         const data = await res.json()
@@ -1185,6 +2610,7 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
         if (token !== uploadToken || currentJob !== jobId) return
         appendChat('error', 'backend unreachable — try again')
         if (chatInput && !chatInput.value) chatInput.value = typed
+        resizeChatInput()
       } finally {
         chatSending = false
         refreshChatControls()
@@ -1239,7 +2665,8 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
     }
 
     // Backend view records: 3x float32 (centered xyz), uint8 height,
-    // uint8 class, then int32 fields (segment view). Height byte -> gray ramp.
+    // uint8 class, then int32 fields (segment view). RGB comes from the
+    // matching `.rgb` sidecar (3x uint8 per point) when the backend exported it.
     const VIEW_BY_STAGE: Record<string, string> = {
       preview: 'preview',
       ground: 'ground',
@@ -1247,27 +2674,67 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
       segment: 'segment',
       meta: 'segment'
     }
+    const PREFERRED_MODE: Record<string, string> = {
+      preview: 'elevation',
+      ground: 'semantic',
+      segment: 'instance'
+    }
 
-    const loadViewData = async (jobId: string, view: string, token: number) => {
+    const loadViewData = async (jobId: string, view: string, token: number, voxelSize?: number) => {
       if (!scene) return
-      const key = `${jobId}:${view}`
+      const query =
+        voxelSize === undefined || !Number.isFinite(voxelSize)
+          ? ''
+          : `?voxel_size=${encodeURIComponent(String(voxelSize))}`
+      const key = `${jobId}:${view}:${query || 'default'}`
       if (loadedViewKey === key) return
+      const seq = ++viewRequestSeq
       loadedViewKey = key
+      const stale = () => token !== uploadToken || seq !== viewRequestSeq
+      const failNote = (message: string) => {
+        if (stale()) return
+        if (loadedViewKey === key) loadedViewKey = ''
+        if (voxelSize !== undefined) setVoxelNote(message)
+      }
       try {
-        const metaRes = await fetch(`${API_BASE}/jobs/${jobId}/views/${view}.json`)
-        if (!metaRes.ok || token !== uploadToken) return
+        const metaRes = await fetch(`${API_BASE}/jobs/${jobId}/views/${view}.json${query}`)
+        if (stale()) return
+        if (!metaRes.ok) {
+          const info = await metaRes.json().catch(() => ({}))
+          failNote(
+            voxelSize !== undefined
+              ? `voxel ${voxelSize} m unavailable — ${info.error || info.detail || metaRes.status}`
+              : `${view} view unavailable (${metaRes.status})`
+          )
+          return
+        }
         const meta = await metaRes.json()
+        if (stale()) return
         const count = Number(meta.count || 0)
-        const fields: string[] = Array.isArray(meta.fields) ? meta.fields : []
-        if (!count) return
-        const binRes = await fetch(`${API_BASE}/jobs/${jobId}/views/${view}.bin`)
-        if (!binRes.ok || token !== uploadToken) return
+        const fieldNames: string[] = Array.isArray(meta.fields) ? meta.fields : []
+        if (!count) {
+          failNote(`voxel ${voxelSize} m produced no points`)
+          return
+        }
+        const binRes = await fetch(`${API_BASE}/jobs/${jobId}/views/${view}.bin${query}`)
+        if (stale()) return
+        if (!binRes.ok) {
+          failNote(`voxel binary unavailable (${binRes.status})`)
+          return
+        }
         const buf = await binRes.arrayBuffer()
-        const stride = 14 + fields.length * 4
-        if (buf.byteLength < count * stride) return
+        if (stale()) return
+        const stride = 14 + fieldNames.length * 4
+        if (buf.byteLength < count * stride) {
+          failNote('voxel payload size mismatch')
+          return
+        }
         const dv = new DataView(buf)
         const positions = new Float32Array(count * 3)
-        const colors = new Float32Array(count * 3)
+        const h = new Uint8Array(count)
+        const cls = new Uint8Array(count)
+        const fields: Record<string, Int32Array> = {}
+        for (const name of fieldNames) fields[name] = new Int32Array(count)
         for (let i = 0; i < count; i++) {
           const off = i * stride
           const x = dv.getFloat32(off, true)
@@ -1276,17 +2743,48 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
           positions[i * 3] = x
           positions[i * 3 + 1] = zUp
           positions[i * 3 + 2] = -yNorth
-          const gray = 0.25 + 0.6 * (dv.getUint8(off + 12) / 255)
-          colors[i * 3] = gray
-          colors[i * 3 + 1] = gray
-          colors[i * 3 + 2] = gray
+          h[i] = dv.getUint8(off + 12)
+          cls[i] = dv.getUint8(off + 13)
+          fieldNames.forEach((name, k) => {
+            fields[name][i] = dv.getInt32(off + 14 + k * 4, true)
+          })
         }
         const size = Array.isArray(meta.size) ? meta.size.map(Number) : []
         const radius = size.length >= 2 ? 0.5 * Math.hypot(size[0] || 0, size[1] || 0) : 0
-        scene.loadView(positions, colors, radius)
+        setVoxelNote(null)
+        loadedView = view
+        await scene.loadView(
+          {
+            count,
+            positions,
+            h,
+            cls,
+            fields,
+            heightMax: Number(meta.height_max || 1),
+            center: Array.isArray(meta.center) ? meta.center.map(Number) : [0, 0, 0],
+            classes: meta.classes && typeof meta.classes === 'object' ? meta.classes : {},
+            fieldCounts: meta.field_counts && typeof meta.field_counts === 'object' ? meta.field_counts : {},
+            radius,
+            rgbUrl: `${API_BASE}/jobs/${jobId}/views/${view}.rgb${query}`,
+            hasRgb: Boolean(meta.rgb)
+          },
+          voxelSize === undefined ? PREFERRED_MODE[view] : undefined,
+          voxelSize ?? null
+        )
       } catch {
-        if (loadedViewKey === key) loadedViewKey = ''
+        failNote(
+          voxelSize !== undefined ? `voxel ${voxelSize} m refresh failed — keeping preview` : `${view} view unreachable`
+        )
       }
+    }
+
+    const scheduleVoxelRefresh = (size: number) => {
+      if (voxelTimer) clearTimeout(voxelTimer)
+      voxelTimer = window.setTimeout(() => {
+        voxelTimer = 0
+        if (!currentJob || !jobDone || !loadedView) return
+        void loadViewData(currentJob, loadedView, uploadToken, size)
+      }, 250)
     }
 
     const pollJob = (jobId: string, token: number) => {
@@ -1315,7 +2813,7 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
           if (job.done) {
             currentJob = jobId
             jobDone = true
-            if (chatOpen && chatWarmedFor !== jobId) void warmChat()
+            refreshChatControls()
             setStage('meta')
             setProgress(100)
             const points = job.points == null ? '—' : Number(job.points).toLocaleString()
@@ -1473,36 +2971,141 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
     }
     const onClear = () => clearFile()
     const onToggle = () => setConsoleOpen(Boolean(bodyEl?.hidden))
-    const onChatToggle = () => {
-      if (!chatPanel || !chatToggle || !chatToggleLabel) return
-      chatOpen = chatPanel.hasAttribute('hidden')
-      chatPanel.hidden = !chatOpen
-      chatToggle.setAttribute('aria-expanded', String(chatOpen))
-      chatToggleLabel.textContent = chatOpen ? 'hide' : 'show'
-      if (chatOpen) {
-        if (currentJob && jobDone && chatWarmedFor !== currentJob) {
-          void warmChat()
-        } else if (!jobDone && !chatWarming) {
-          setChatStatus('chat unlocks when the pipeline finishes')
-        }
+    const onChatCollapse = () => closeChat()
+    const onChatReload = () => void reloadChat()
+    const onChatLauncher = async () => {
+      if (!currentJob || !jobDone) return
+      if (chatWarmedFor === currentJob) {
+        openChat()
+        return
       }
+      if (chatWarming) return
+      chatLauncherNote = null
+      const warmed = await warmChat()
+      if (warmed) openChat()
     }
     const onChatSend = () => void sendChat(false)
     const onChatDescribe = () => void sendChat(true)
+    const onChatInput = () => {
+      resizeChatInput()
+      refreshChatControls()
+    }
     const onChatKeydown = (event: KeyboardEvent) => {
-      if (event.key === 'Enter') {
-        event.preventDefault()
-        void sendChat(false)
+      if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return
+      event.preventDefault()
+      void sendChat(false)
+    }
+    const onChatSuggestion = (event: MouseEvent) => {
+      const target = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-prompt]')
+      if (!target || !chatInput) return
+      chatInput.value = target.dataset.prompt || ''
+      resizeChatInput()
+      refreshChatControls()
+      void sendChat(false)
+    }
+    const onVoxelInput = () => {
+      if (!voxelInput) return
+      const size = parseFloat(voxelInput.value)
+      if (!Number.isFinite(size) || size <= 0) return
+      if (voxelValue) voxelValue.textContent = `${size.toFixed(2)} m`
+      setVoxelNote(null)
+      scheduleVoxelRefresh(size)
+    }
+    const onSampleClick = async (event: MouseEvent) => {
+      const target = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-sample]')
+      if (!target || target.disabled) return
+      const sampleId = target.dataset.sample
+      if (!sampleId) return
+      abortUpload()
+      const token = uploadToken
+      resetChat()
+      setError(null)
+      setStage('preview')
+      setProgress(0)
+      setRun('loading sample')
+      target.disabled = true
+      try {
+        const res = await fetch(`${API_BASE}/samples/${encodeURIComponent(sampleId)}/load`, {
+          method: 'POST'
+        })
+        if (token !== uploadToken) return
+        if (!res.ok) {
+          const info = await res.json().catch(() => ({}))
+          if (token !== uploadToken) return
+          setRun('rejected')
+          setError(info.error || info.detail || `sample could not be loaded (${res.status})`)
+          return
+        }
+        const data = await res.json()
+        if (token !== uploadToken) return
+        const filename = String(data.filename || sampleId)
+        const ext = filename.toLowerCase().endsWith('.laz') ? 'LAZ' : 'LAS'
+        if (kindEl) {
+          kindEl.hidden = false
+          kindEl.textContent = ext
+        }
+        if (nameEl) {
+          nameEl.textContent = filename
+          nameEl.title = filename
+        }
+        if (metaEl) metaEl.textContent = `${ext} · ${formatBytes(Number(data.size || 0))}`
+        if (tileBlock) tileBlock.hidden = false
+        if (readout) readout.textContent = `sample · ${filename}`
+        setRun('queued · running pipeline')
+        pollJob(String(data.job_id), token)
+      } catch {
+        if (token !== uploadToken) return
+        setRun('backend unreachable')
+        setError(`backend unreachable at ${API_BASE} — run server/ or set PUBLIC_LIDAR_API`)
+      } finally {
+        target.disabled = false
+      }
+    }
+    const loadSamples = async () => {
+      if (!samplesEl || !sampleList) return
+      try {
+        const res = await fetch(`${API_BASE}/samples`)
+        if (!res.ok) return
+        const data = await res.json()
+        const items = Array.isArray(data.samples)
+          ? data.samples.filter((item: { available?: boolean }) => item && item.available)
+          : []
+        if (!items.length) {
+          samplesEl.hidden = true
+          return
+        }
+        sampleList.textContent = ''
+        for (const item of items) {
+          const btn = document.createElement('button')
+          btn.type = 'button'
+          btn.className = 'sample-btn'
+          btn.dataset.sample = String(item.id)
+          btn.dataset.sampleName = String(item.filename)
+          const size = Number(item.size || 0)
+          btn.textContent = size ? `${item.filename} · ${formatBytes(size)}` : String(item.filename)
+          btn.title = `load ${item.filename}`
+          sampleList.appendChild(btn)
+        }
+        samplesEl.hidden = false
+      } catch {
+        samplesEl.hidden = true
       }
     }
 
     input.addEventListener('change', onInputChange)
     clearBtn?.addEventListener('click', onClear)
     toggleBtn?.addEventListener('click', onToggle)
-    chatToggle?.addEventListener('click', onChatToggle)
+    chatCollapse?.addEventListener('click', onChatCollapse)
+    chatReload?.addEventListener('click', onChatReload)
+    chatLauncher?.addEventListener('click', onChatLauncher)
+    chatInput?.addEventListener('input', onChatInput)
     chatSend?.addEventListener('click', onChatSend)
     chatDescribe?.addEventListener('click', onChatDescribe)
+    chatSuggestions?.addEventListener('click', onChatSuggestion)
     chatInput?.addEventListener('keydown', onChatKeydown)
+    voxelInput?.addEventListener('input', onVoxelInput)
+    sampleList?.addEventListener('click', onSampleClick)
+    void loadSamples()
     refreshChatControls()
     window.addEventListener('dragover', onWindowDragOver)
     window.addEventListener('drop', onWindowDrop)
@@ -1517,10 +3120,16 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
       input.removeEventListener('change', onInputChange)
       clearBtn?.removeEventListener('click', onClear)
       toggleBtn?.removeEventListener('click', onToggle)
-      chatToggle?.removeEventListener('click', onChatToggle)
+      chatCollapse?.removeEventListener('click', onChatCollapse)
+      chatReload?.removeEventListener('click', onChatReload)
+      chatLauncher?.removeEventListener('click', onChatLauncher)
+      chatInput?.removeEventListener('input', onChatInput)
       chatSend?.removeEventListener('click', onChatSend)
       chatDescribe?.removeEventListener('click', onChatDescribe)
+      chatSuggestions?.removeEventListener('click', onChatSuggestion)
       chatInput?.removeEventListener('keydown', onChatKeydown)
+      voxelInput?.removeEventListener('input', onVoxelInput)
+      sampleList?.removeEventListener('click', onSampleClick)
       window.removeEventListener('dragover', onWindowDragOver)
       window.removeEventListener('drop', onWindowDrop)
       dropzone.removeEventListener('dragleave', onDragLeave)
