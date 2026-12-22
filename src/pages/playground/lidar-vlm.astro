@@ -240,15 +240,6 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
           </div>
         </div>
         <p class="chat-status" id="chat-status" role="status"></p>
-        <div class="chat-suggestions" id="chat-suggestions" aria-label="Suggested questions">
-          <button class="chat-chip" type="button" data-prompt="What is in this tile?"> what is here? </button>
-          <button class="chat-chip" type="button" data-prompt="Which class covers the most points?">
-            main class?
-          </button>
-          <button class="chat-chip" type="button" data-prompt="Where is the tallest structure?">
-            tallest structure?
-          </button>
-        </div>
         <div class="chat-composer">
           <div class="chat-compose-box">
             <textarea
@@ -1129,7 +1120,6 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
   .chat-min:focus-visible,
   .chat-reload:focus-visible,
   .chat-launcher:focus-visible,
-  .chat-chip:focus-visible,
   .chat-send:focus-visible,
   .chat-describe:focus-visible {
     outline: 1.5px dashed var(--text-tertiary);
@@ -1260,36 +1250,6 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
   }
   .chat-status:empty {
     display: none;
-  }
-  .chat-suggestions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.35rem;
-    padding: 0 0.9rem 0.65rem;
-  }
-  .chat-suggestions[hidden] {
-    display: none;
-  }
-  .chat-chip {
-    padding: 0.35rem 0.6rem;
-    border: 1px solid var(--border);
-    border-radius: 9999px;
-    background: transparent;
-    color: var(--text-secondary);
-    font-family: var(--sans);
-    font-size: 0.75rem;
-    line-height: 1.2;
-    letter-spacing: var(--spacing-m);
-    cursor: pointer;
-    transition:
-      color 0.15s ease-out,
-      border-color 0.15s ease-out,
-      background 0.15s ease-out;
-  }
-  .chat-chip:hover {
-    color: var(--text-primary);
-    border-color: var(--text-tertiary);
-    background: var(--code-bg);
   }
   .chat-composer {
     padding: 0.7rem 0.9rem 0.8rem;
@@ -1564,7 +1524,6 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
     .clear,
     .chat-min,
     .chat-launcher,
-    .chat-chip,
     .chat-send,
     .chat-describe,
     .chat-compose-box,
@@ -2354,7 +2313,6 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
     const chatReload = document.querySelector<HTMLButtonElement>('#chat-reload')
     const chatLauncher = document.querySelector<HTMLButtonElement>('#chat-launcher')
     const chatLauncherSub = document.querySelector<HTMLElement>('[data-chat-launcher-sub]')
-    const chatSuggestions = document.querySelector<HTMLElement>('#chat-suggestions')
     const chatWelcome = document.querySelector<HTMLElement>('[data-chat-welcome]')
     const chatState = document.querySelector<HTMLElement>('[data-chat-state]')
     const voxelInput = document.querySelector<HTMLInputElement>('[data-voxel]')
@@ -2496,7 +2454,6 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
     const appendChat = (kind: 'user' | 'assistant' | 'error' | 'caption', text: string) => {
       if (!chatLog) return
       if (chatWelcome) chatWelcome.hidden = true
-      if (kind === 'user' && chatSuggestions) chatSuggestions.hidden = true
       const row = document.createElement('div')
       row.className = `chat-msg chat-msg--${kind}`
       if (kind === 'assistant' || kind === 'caption') {
@@ -2535,7 +2492,6 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
       scene?.clearView()
       if (chatLog) chatLog.querySelectorAll('.chat-msg').forEach((el) => el.remove())
       if (chatWelcome) chatWelcome.hidden = false
-      if (chatSuggestions) chatSuggestions.hidden = false
       if (chatInput) {
         chatInput.value = ''
         chatInput.style.height = ''
@@ -3095,14 +3051,6 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
       event.preventDefault()
       void sendChat(false)
     }
-    const onChatSuggestion = (event: MouseEvent) => {
-      const target = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-prompt]')
-      if (!target || !chatInput) return
-      chatInput.value = target.dataset.prompt || ''
-      resizeChatInput()
-      refreshChatControls()
-      void sendChat(false)
-    }
     const onVoxelInput = () => {
       if (!voxelInput) return
       const size = parseFloat(voxelInput.value)
@@ -3201,7 +3149,6 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
     chatInput?.addEventListener('input', onChatInput)
     chatSend?.addEventListener('click', onChatSend)
     chatDescribe?.addEventListener('click', onChatDescribe)
-    chatSuggestions?.addEventListener('click', onChatSuggestion)
     chatInput?.addEventListener('keydown', onChatKeydown)
     voxelInput?.addEventListener('input', onVoxelInput)
     sampleList?.addEventListener('click', onSampleClick)
@@ -3226,7 +3173,6 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
       chatInput?.removeEventListener('input', onChatInput)
       chatSend?.removeEventListener('click', onChatSend)
       chatDescribe?.removeEventListener('click', onChatDescribe)
-      chatSuggestions?.removeEventListener('click', onChatSuggestion)
       chatInput?.removeEventListener('keydown', onChatKeydown)
       voxelInput?.removeEventListener('input', onVoxelInput)
       sampleList?.removeEventListener('click', onSampleClick)
