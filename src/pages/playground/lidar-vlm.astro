@@ -21,6 +21,11 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
   <main class="pg">
     <canvas class="stage-canvas" data-canvas aria-label="3D point cloud viewport"></canvas>
 
+    <div class="stage-loader" data-loader role="status" aria-live="polite" hidden>
+      <span class="stage-spinner" aria-hidden="true"></span>
+      <span class="stage-loader-text" data-loader-text>receiving .bin</span>
+    </div>
+
     <aside class="console" data-console aria-label="Playground controls">
       <div
         class="progress-track"
@@ -64,6 +69,10 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
             <span class="label" id="upload-label">input</span>
             <span class="label dim">las · laz</span>
           </div>
+          <p class="upload-hint">
+            Adding your own data? Include a <strong>class name</strong> per point — e.g. <strong>building</strong>,
+            <strong>tree</strong> — so semantic classes can be shown.
+          </p>
           <label class="dropzone" data-dropzone>
             <input class="sr-only" type="file" accept=".las,.laz" data-input />
             <svg class="dz-icon" width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
@@ -335,6 +344,49 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
     cursor: grabbing;
   }
 
+  .stage-loader {
+    position: fixed;
+    inset: 0;
+    z-index: 12;
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+  }
+  .stage-loader[hidden] {
+    display: none;
+  }
+  .stage-loader > * {
+    grid-area: 1 / 1;
+  }
+  .stage-loader-text {
+    align-self: center;
+    transform: translateY(2.9rem);
+    padding: 0.2rem 0.55rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--bg) 82%, transparent);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    font-family: var(--mono);
+    font-size: var(--font-size-s);
+    letter-spacing: var(--spacing-s);
+    color: var(--text-secondary);
+    white-space: nowrap;
+  }
+  .stage-spinner {
+    width: 44px;
+    height: 44px;
+    border: 3px solid color-mix(in srgb, var(--text-tertiary) 32%, transparent);
+    border-top-color: var(--text-primary);
+    border-radius: 50%;
+    animation: stage-spin 0.85s linear infinite;
+  }
+  @keyframes stage-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
   /* ---- floating console ---- */
   .console {
     position: fixed;
@@ -481,6 +533,22 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
   }
   .dim {
     opacity: 0.85;
+  }
+
+  .upload-hint {
+    margin: 0 0 0.65rem;
+    padding: 0.4rem 0.55rem;
+    border-radius: 6px;
+    background: var(--mark);
+    font-family: var(--mono);
+    font-size: var(--font-size-s);
+    line-height: 1.5;
+    letter-spacing: var(--spacing-s);
+    color: var(--text-secondary);
+  }
+  .upload-hint strong {
+    color: var(--text-primary);
+    font-weight: var(--font-weight-bold);
   }
 
   .dropzone {
@@ -818,9 +886,9 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
 
   .legend {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.3rem 0.7rem;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.3rem;
     margin-bottom: 0.75rem;
     font-family: var(--mono);
     font-size: var(--font-size-s);
@@ -832,10 +900,10 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
     display: none;
   }
   :global(.legend-item) {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-    white-space: nowrap;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.35rem;
+    line-height: 1.35;
   }
   :global(.legend-swatch) {
     width: 0.55rem;
@@ -1503,6 +1571,9 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
     .stages li::before,
     .check .box {
       transition: none;
+    }
+    .stage-spinner {
+      animation-duration: 1.8s;
     }
   }
 </style>
@@ -2266,6 +2337,8 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
     const progress = document.querySelector<HTMLElement>('[data-progress]')
     const progressFill = document.querySelector<HTMLElement>('[data-progress-fill]')
     const runEl = document.querySelector<HTMLElement>('[data-run]')
+    const stageLoader = document.querySelector<HTMLElement>('[data-loader]')
+    const stageLoaderText = document.querySelector<HTMLElement>('[data-loader-text]')
     const toggleBtn = document.querySelector<HTMLButtonElement>('[data-toggle]')
     const toggleLabel = document.querySelector<HTMLElement>('[data-toggle-label]')
     const bodyEl = document.querySelector<HTMLElement>('[data-body]')
@@ -2327,6 +2400,12 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
 
     const setRun = (text: string) => {
       if (runEl) runEl.textContent = text
+    }
+
+    const setStageLoader = (show: boolean, text?: string) => {
+      if (!stageLoader) return
+      if (text && stageLoaderText) stageLoaderText.textContent = text
+      stageLoader.hidden = !show
     }
 
     let currentJob: string | null = null
@@ -2619,6 +2698,7 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
 
     const abortUpload = () => {
       uploadToken += 1
+      setStageLoader(false)
       if (pollTimer) {
         clearTimeout(pollTimer)
         pollTimer = 0
@@ -2691,14 +2771,22 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
       const seq = ++viewRequestSeq
       loadedViewKey = key
       const stale = () => token !== uploadToken || seq !== viewRequestSeq
+      const finish = () => {
+        if (seq === viewRequestSeq) setStageLoader(false)
+      }
+      setStageLoader(true, `loading ${view}…`)
       const failNote = (message: string) => {
         if (stale()) return
         if (loadedViewKey === key) loadedViewKey = ''
         if (voxelSize !== undefined) setVoxelNote(message)
+        finish()
       }
       try {
         const metaRes = await fetch(`${API_BASE}/jobs/${jobId}/views/${view}.json${query}`)
-        if (stale()) return
+        if (stale()) {
+          finish()
+          return
+        }
         if (!metaRes.ok) {
           const info = await metaRes.json().catch(() => ({}))
           failNote(
@@ -2709,21 +2797,31 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
           return
         }
         const meta = await metaRes.json()
-        if (stale()) return
+        if (stale()) {
+          finish()
+          return
+        }
         const count = Number(meta.count || 0)
         const fieldNames: string[] = Array.isArray(meta.fields) ? meta.fields : []
         if (!count) {
           failNote(`voxel ${voxelSize} m produced no points`)
           return
         }
+        setStageLoader(true, `receiving ${view}.bin…`)
         const binRes = await fetch(`${API_BASE}/jobs/${jobId}/views/${view}.bin${query}`)
-        if (stale()) return
+        if (stale()) {
+          finish()
+          return
+        }
         if (!binRes.ok) {
           failNote(`voxel binary unavailable (${binRes.status})`)
           return
         }
         const buf = await binRes.arrayBuffer()
-        if (stale()) return
+        if (stale()) {
+          finish()
+          return
+        }
         const stride = 14 + fieldNames.length * 4
         if (buf.byteLength < count * stride) {
           failNote('voxel payload size mismatch')
@@ -2771,7 +2869,9 @@ import IndexLayout from '@/layouts/IndexLayout.astro'
           voxelSize === undefined ? PREFERRED_MODE[view] : undefined,
           voxelSize ?? null
         )
+        finish()
       } catch {
+        finish()
         failNote(
           voxelSize !== undefined ? `voxel ${voxelSize} m refresh failed — keeping preview` : `${view} view unreachable`
         )
